@@ -6,6 +6,21 @@ The project is Android-first today, but it is being shaped for a future Kotlin M
 
 The app stores people in reminder cycles, surfaces who is due for a check-in, records recent interactions, and can optionally match device call-log entries to people you already track.
 
+## Screenshots
+
+CircleKeep uses a warm, terracotta-themed Jetpack Compose UI with full light and dark support. (The UI language is Turkish.)
+
+| Screen | Light | Dark |
+|--------|-------|------|
+| Today (dashboard) | <img src="docs/screenshots/dashboard-light.png" width="220" alt="Dashboard, light theme"> | <img src="docs/screenshots/dashboard-dark.png" width="220" alt="Dashboard, dark theme"> |
+| People | <img src="docs/screenshots/people-light.png" width="220" alt="People list, light theme"> | <img src="docs/screenshots/people-dark.png" width="220" alt="People list, dark theme"> |
+| Person detail | <img src="docs/screenshots/person-light.png" width="220" alt="Person detail, light theme"> | <img src="docs/screenshots/person-dark.png" width="220" alt="Person detail, dark theme"> |
+| Groups | <img src="docs/screenshots/groups-light.png" width="220" alt="Groups, light theme"> | <img src="docs/screenshots/groups-dark.png" width="220" alt="Groups, dark theme"> |
+| Summary | <img src="docs/screenshots/reports-light.png" width="220" alt="Summary, light theme"> | <img src="docs/screenshots/reports-dark.png" width="220" alt="Summary, dark theme"> |
+| Profile | <img src="docs/screenshots/profile-light.png" width="220" alt="Profile, light theme"> | <img src="docs/screenshots/profile-dark.png" width="220" alt="Profile, dark theme"> |
+
+> Sample data shown above is for illustration only; CircleKeep stores everything locally on the device.
+
 ## Problem
 
 Modern contact lists are huge, passive, and easy to forget. Calendar reminders are too rigid for personal relationships, while CRM tools are built for revenue workflows rather than care, memory, and lightweight follow-up.
