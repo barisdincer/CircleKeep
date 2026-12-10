@@ -6,7 +6,8 @@ import android.content.Context
 import android.content.Intent
 import com.barisdincer.circlekeep.NetworkApplication
 import com.barisdincer.circlekeep.data.DefaultContactTypes
-import java.util.Calendar
+import com.barisdincer.circlekeep.data.LocalCalendarMath
+import java.util.TimeZone
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -28,26 +29,25 @@ class ReminderActionReceiver : BroadcastReceiver() {
                         app.repository.logInteraction(personId, contactTypeKey)
                     }
                     ReminderActions.ACTION_SNOOZE_TOMORROW -> {
-                        app.repository.snoozePersonContactType(personId, contactTypeKey, tomorrowAtNine())
+                        val now = System.currentTimeMillis()
+                        val offset = TimeZone.getDefault().getOffset(now).toLong()
+                        val tomorrowAtNine = LocalCalendarMath.snoozeDaysFromNowAtNine(
+                            nowMillis = now,
+                            daysFromNow = 1,
+                            utcOffsetMillis = offset,
+                        )
+                        app.repository.snoozePersonContactType(personId, contactTypeKey, tomorrowAtNine)
                     }
                 }
 
                 val notificationManager =
                     context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 notificationManager.cancel(ReminderActions.NOTIFICATION_ID)
+            } catch (_: Throwable) {
+                // Prevent background broadcast failures from crashing the process.
             } finally {
                 pendingResult.finish()
             }
         }
-    }
-
-    private fun tomorrowAtNine(): Long {
-        return Calendar.getInstance().apply {
-            add(Calendar.DAY_OF_YEAR, 1)
-            set(Calendar.HOUR_OF_DAY, 9)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
     }
 }

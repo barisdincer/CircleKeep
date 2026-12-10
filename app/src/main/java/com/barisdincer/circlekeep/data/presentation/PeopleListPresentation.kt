@@ -1,24 +1,26 @@
 package com.barisdincer.circlekeep.data.presentation
 
 import com.barisdincer.circlekeep.data.ContactReminderCalculator
+import com.barisdincer.circlekeep.data.LocalCalendarMath
 import com.barisdincer.circlekeep.data.Person
 import com.barisdincer.circlekeep.data.PersonContactRhythm
 import com.barisdincer.circlekeep.data.Wave
+import com.barisdincer.circlekeep.data.containsTurkishIgnoreCase
 import com.barisdincer.circlekeep.data.sortedByTurkish
-
-private const val DAY_MILLIS = 24L * 60L * 60L * 1000L
+import com.barisdincer.circlekeep.data.toTurkishLowercase
+import com.barisdincer.circlekeep.data.turkishSortKey
 
 enum class PeopleListView {
     ALL,
     OVERDUE,
     UPCOMING,
-    UNTAGGED
+    UNTAGGED,
 }
 
 enum class PeopleListSort {
     NAME,
     LAST_CONTACT,
-    STATUS
+    STATUS,
 }
 
 data class PeopleListQuery(
@@ -26,7 +28,7 @@ data class PeopleListQuery(
     val view: PeopleListView = PeopleListView.ALL,
     val tag: String? = null,
     val waveId: Int? = null,
-    val sort: PeopleListSort = PeopleListSort.NAME
+    val sort: PeopleListSort = PeopleListSort.NAME,
 )
 
 data class PeopleListItem(
@@ -35,7 +37,7 @@ data class PeopleListItem(
     val daysSinceLastInteraction: Long,
     val daysOverdue: Long?,
     val daysUntilDue: Long?,
-    val matchingContactTypeKeys: List<String> = emptyList()
+    val isSnoozed: Boolean = false,
 ) {
     val isOverdue: Boolean = (daysOverdue ?: 0L) > 0
     val isDueToday: Boolean = daysOverdue == 0L
@@ -48,38 +50,62 @@ fun buildPeopleListItems(
     waves: List<Wave>,
     rhythms: List<PersonContactRhythm>,
     query: PeopleListQuery,
-    currentTimeMillis: Long = System.currentTimeMillis()
+    activeContactTypeKeys: Set<String>? = null,
+    currentTimeMillis: Long = System.currentTimeMillis(),
+    utcOffsetMillis: Long = 0L,
 ): List<PeopleListItem> {
+    val wavesById = waves.associateBy { it.id }
     val dueByPerson = ContactReminderCalculator.dueContacts(
         people = people,
         waves = waves,
         rhythms = rhythms,
-        currentTimeMillis = currentTimeMillis
+        activeContactTypeKeys = activeContactTypeKeys,
+        currentTimeMillis = currentTimeMillis,
+        utcOffsetMillis = utcOffsetMillis,
     ).groupBy { it.person.id }
     val upcomingByPerson = ContactReminderCalculator.upcomingContacts(
         people = people,
         waves = waves,
         rhythms = rhythms,
-        currentTimeMillis = currentTimeMillis
+        activeContactTypeKeys = activeContactTypeKeys,
+        currentTimeMillis = currentTimeMillis,
+        utcOffsetMillis = utcOffsetMillis,
     ).groupBy { it.person.id }
+    val snoozedPersonIds = ContactReminderCalculator.snoozedContacts(
+        people = people,
+        waves = waves,
+        rhythms = rhythms,
+        activeContactTypeKeys = activeContactTypeKeys,
+        currentTimeMillis = currentTimeMillis,
+        utcOffsetMillis = utcOffsetMillis,
+    ).map { it.person.id }.toSet()
+
+    val normalizedQueryTag = query.tag?.trim()?.toTurkishLowercase()
 
     val items = people.map { person ->
         val dueContacts = dueByPerson[person.id].orEmpty()
         val upcomingContacts = upcomingByPerson[person.id].orEmpty()
-        val daysSince = ((currentTimeMillis - person.lastInteractionDate) / DAY_MILLIS).coerceAtLeast(0L)
+        val daysSince = LocalCalendarMath.calendarDaysBetween(
+            startMillis = person.lastInteractionDate,
+            endMillis = currentTimeMillis,
+            utcOffsetMillis = utcOffsetMillis,
+        )
         PeopleListItem(
             person = person,
-            wave = waves.find { it.id == person.waveId },
+            wave = person.waveId?.let { wavesById[it] },
             daysSinceLastInteraction = daysSince,
             daysOverdue = dueContacts.maxOfOrNull { it.daysOverdue },
             daysUntilDue = upcomingContacts.minOfOrNull { -it.daysOverdue },
-            matchingContactTypeKeys = (dueContacts + upcomingContacts).map { it.contactTypeKey }.distinct()
+            isSnoozed = dueContacts.isEmpty() && person.id in snoozedPersonIds,
         )
     }
 
     return items
         .filter { it.matchesSearch(query.searchTerm) }
-        .filter { item -> query.tag?.let { it in item.person.tags.splitTags() } ?: true }
+        .filter { item ->
+            normalizedQueryTag == null ||
+                item.person.tags.splitTags().any { it.toTurkishLowercase() == normalizedQueryTag }
+        }
         .filter { item -> query.waveId?.let { item.person.waveId == it } ?: true }
         .filter { item ->
             when (query.view) {
@@ -93,10 +119,25 @@ fun buildPeopleListItems(
 }
 
 fun String.splitTags(): List<String> {
-    return split(",")
-        .map { it.trim() }
-        .filter { it.isNotEmpty() }
-        .distinct()
+    val seen = linkedSetOf<String>()
+    val result = mutableListOf<String>()
+    split(",").forEach { raw ->
+        val trimmed = raw.trim()
+        if (trimmed.isNotEmpty() && seen.add(trimmed.toTurkishLowercase())) {
+            result.add(trimmed)
+        }
+    }
+    return result
+}
+
+fun extractUniqueTags(people: List<Person>): List<String> {
+    val seen = linkedMapOf<String, String>()
+    people.forEach { person ->
+        person.tags.splitTags().forEach { tag ->
+            seen.putIfAbsent(tag.toTurkishLowercase(), tag)
+        }
+    }
+    return seen.values.sortedByTurkish { it }
 }
 
 private fun PeopleListItem.matchesSearch(searchTerm: String): Boolean {
@@ -109,8 +150,8 @@ private fun PeopleListItem.matchesSearch(searchTerm: String): Boolean {
         person.memoryNotes,
         person.nextConversationHint,
         person.tags,
-        wave?.name.orEmpty()
-    ).any { it.contains(query, ignoreCase = true) }
+        wave?.name.orEmpty(),
+    ).any { it.containsTurkishIgnoreCase(query) }
 }
 
 private fun List<PeopleListItem>.sort(sort: PeopleListSort): List<PeopleListItem> {
@@ -118,12 +159,12 @@ private fun List<PeopleListItem>.sort(sort: PeopleListSort): List<PeopleListItem
         PeopleListSort.NAME -> sortedByTurkish { it.person.name }
         PeopleListSort.LAST_CONTACT -> sortedWith(
             compareByDescending<PeopleListItem> { it.person.lastInteractionDate }
-                .thenBy { it.person.name }
+                .thenBy { turkishSortKey(it.person.name) }
         )
         PeopleListSort.STATUS -> sortedWith(
             compareByDescending<PeopleListItem> { it.daysOverdue ?: Long.MIN_VALUE }
                 .thenBy { it.daysUntilDue ?: Long.MAX_VALUE }
-                .thenBy { it.person.name }
+                .thenBy { turkishSortKey(it.person.name) }
         )
     }
 }

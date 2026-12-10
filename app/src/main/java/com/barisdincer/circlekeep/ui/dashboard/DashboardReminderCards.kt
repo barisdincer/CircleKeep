@@ -1,271 +1,137 @@
 package com.barisdincer.circlekeep.ui.dashboard
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Sms
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.barisdincer.circlekeep.data.DefaultContactTypes
 import com.barisdincer.circlekeep.data.contactActionLabel
-import com.barisdincer.circlekeep.ui.PersonWithWave
+import com.barisdincer.circlekeep.data.presentation.DashboardContactItem
 import com.barisdincer.circlekeep.ui.design.CircleAvatar
 import com.barisdincer.circlekeep.ui.design.CircleCard
-import com.barisdincer.circlekeep.ui.design.CircleCountPill
 import com.barisdincer.circlekeep.ui.design.CirclePrimaryButton
+import com.barisdincer.circlekeep.ui.design.CircleSectionHeader
 import com.barisdincer.circlekeep.ui.design.CircleSpacing
 import com.barisdincer.circlekeep.ui.design.CircleStatusPill
+import com.barisdincer.circlekeep.ui.design.CircleSubtleCard
 import com.barisdincer.circlekeep.ui.design.CircleTonalButton
 import com.barisdincer.circlekeep.ui.design.RhythmState
+import com.barisdincer.circlekeep.ui.design.contactTypeIcon
+import com.barisdincer.circlekeep.ui.design.formatShortDate
 import com.barisdincer.circlekeep.ui.design.rhythmContainerColor
 import com.barisdincer.circlekeep.ui.design.rhythmContentColor
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 
+/** Sync top-bar button that animates rotation ONLY while actively syncing (zero idle drain). */
 @Composable
-internal fun DashboardActionBar(
-    recentInteractionCount: Int,
-    syncMessage: String?,
-    isSyncing: Boolean,
-    onSync: () -> Unit,
-    onOpenBatchLog: () -> Unit
-) {
-    CircleCard {
-        Column(modifier = Modifier.padding(CircleSpacing.md), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Yeni temas kaydı", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(
-                    "Buluşma, arama veya mesajı tek kişiye ya da bir gruptaki katılımcılara hızlıca işle.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CirclePrimaryButton(
-                    text = "Etkinlik ekle",
-                    icon = Icons.Default.EditNote,
-                    onClick = onOpenBatchLog,
-                    modifier = Modifier.weight(1f),
-                )
-                SyncButton(
-                    isSyncing = isSyncing,
-                    onClick = onSync,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Text(
-                syncMessage ?: "Son listede $recentInteractionCount temas kaydı var.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-/** Tonal "sync" button whose leading refresh icon spins while [isSyncing]. */
-@Composable
-private fun SyncButton(
+internal fun DashboardSyncIconButton(
     isSyncing: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    val transition = rememberInfiniteTransition(label = "sync")
-    val angle by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(animation = tween(900), repeatMode = RepeatMode.Restart),
-        label = "syncAngle",
-    )
-    androidx.compose.material3.FilledTonalButton(
+    val rotation = if (isSyncing) {
+        val transition = rememberInfiniteTransition(label = "callSync")
+        val angle by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart),
+            label = "callSyncAngle",
+        )
+        angle
+    } else {
+        0f
+    }
+
+    IconButton(
         onClick = onClick,
         enabled = !isSyncing,
-        modifier = modifier.height(48.dp),
-        shape = RoundedCornerShape(com.barisdincer.circlekeep.ui.design.CircleRadius.control),
-        colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        ),
+        modifier = Modifier.size(48.dp),
     ) {
         Icon(
-            Icons.Default.Refresh,
-            contentDescription = "Aramaları eşle",
+            imageVector = Icons.Outlined.Sync,
+            contentDescription = "Arama kayıtlarını eşle",
+            tint = if (isSyncing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
-                .size(18.dp)
-                .rotate(if (isSyncing) angle else 0f),
+                .size(22.dp)
+                .rotate(rotation),
         )
-        Spacer(Modifier.width(8.dp))
-        Text(if (isSyncing) "Eşleniyor" else "Eşle", style = MaterialTheme.typography.labelLarge)
     }
 }
 
+/** Tappable, scannable reminder card — opens Person Detail on tap, with 1-tap log and snooze. */
 @Composable
-internal fun ReminderSectionTitle(
-    title: String,
-    count: Int,
-    subtitle: String
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
-            CircleCountPill(count, containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-internal fun UpcomingSectionPanel(
-    count: Int,
-    expanded: Boolean,
-    nextContact: PersonWithWave?,
-    contacts: List<PersonWithWave>,
-    onToggle: () -> Unit,
-    onLog: (PersonWithWave) -> Unit,
-    onSnooze: (PersonWithWave) -> Unit
-) {
-    val chevronRotation by animateFloatAsState(if (expanded) 180f else 0f, label = "chevron")
-    CircleCard(onClick = onToggle) {
-        Column {
-            Row(
-                modifier = Modifier.padding(horizontal = CircleSpacing.md, vertical = CircleSpacing.sm),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Sıradakiler", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        nextContact?.let { "${it.person.name} · ${it.upcomingStatusText()} · ${it.contactType.label}" }
-                            ?: "Yaklaşan ritim yok.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CircleCountPill(count, containerColor = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer)
-                    Icon(
-                        Icons.Default.ExpandMore,
-                        contentDescription = if (expanded) "Kapat" else "Aç",
-                        modifier = Modifier.rotate(chevronRotation),
-                    )
-                }
-            }
-            AnimatedVisibility(visible = expanded && contacts.isNotEmpty(), enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = CircleSpacing.sm, end = CircleSpacing.sm, bottom = CircleSpacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(CircleSpacing.xs)
-                ) {
-                    contacts.forEach { contact ->
-                        ReminderCard(
-                            contact = contact,
-                            onLog = { onLog(contact) },
-                            onSnooze = { onSnooze(contact) }
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun EmptyFocusCard() {
-    CircleCard(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), border = null, elevation = 0.dp) {
-        Row(
-            modifier = Modifier.padding(CircleSpacing.md),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Bugün sakin", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(
-                    "Yaklaşanları açarak sıradaki ritimleri kontrol edebilirsin.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun ReminderCard(
-    contact: PersonWithWave,
+internal fun DashboardReminderCard(
+    item: DashboardContactItem,
+    onOpenPerson: () -> Unit,
     onLog: () -> Unit,
-    onSnooze: () -> Unit
+    onSnooze: () -> Unit,
 ) {
-    val state = contact.rhythmState()
-    CircleCard {
-        Column(modifier = Modifier.padding(CircleSpacing.md), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                CircleAvatar(name = contact.person.name, size = 44.dp)
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(contact.person.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(contactTypeIcon(contact.contactType.key), contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    val state = item.rhythmState()
+    CircleCard(onClick = onOpenPerson) {
+        Column(
+            modifier = Modifier.padding(CircleSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(CircleSpacing.sm),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(CircleSpacing.sm),
+            ) {
+                CircleAvatar(name = item.personName, size = 42.dp)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = item.personName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = contactTypeIcon(item.contactTypeKey),
+                            contentDescription = null,
+                            modifier = Modifier.size(13.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         Text(
-                            "${contact.contactType.label} · ${contact.scopeText()}",
+                            text = "${item.contactTypeLabel} · ${item.waveName ?: "Özel ritim"}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
                 CircleStatusPill(
-                    label = contact.statusText(),
+                    label = item.statusPillText(),
                     containerColor = rhythmContainerColor(state),
                     contentColor = rhythmContentColor(state),
                 )
@@ -273,105 +139,123 @@ internal fun ReminderCard(
 
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
-                    "Son temas: ${formatShortDate(contact.lastInteractionDate)} · ${contact.daysSinceLastInteraction} gün önce",
+                    text = "Son temas: ${formatShortDate(item.lastInteractionDate)} · ${item.daysSinceLastInteraction} gün önce",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(
-                    contact.nextDateLine(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (contact.person.nextConversationHint.isNotBlank()) {
+                if (item.nextConversationHint.isNotBlank()) {
                     Text(
-                        "Not: ${contact.person.nextConversationHint}",
+                        text = item.nextConversationHint,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(CircleSpacing.xs),
+            ) {
                 CirclePrimaryButton(
-                    text = contactActionLabel(contact.contactType.key, contact.contactType.label),
-                    icon = contactTypeIcon(contact.contactType.key),
+                    text = contactActionLabel(item.contactTypeKey, item.contactTypeLabel),
+                    icon = contactTypeIcon(item.contactTypeKey),
                     onClick = onLog,
                     modifier = Modifier.weight(1f),
                 )
                 CircleTonalButton(
-                    text = if (contact.snoozedUntilDate != null) "Tarih değiştir" else "Ertele",
-                    icon = Icons.Default.Schedule,
+                    text = if (item.snoozedUntilDate != null) "Tarih" else "Ertele",
+                    icon = Icons.Outlined.Schedule,
                     onClick = onSnooze,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(0.75f),
                 )
             }
         }
     }
 }
 
-internal fun contactTypeIcon(typeKey: String): ImageVector {
-    return when (typeKey) {
-        DefaultContactTypes.MESSAGE -> Icons.Default.Sms
-        DefaultContactTypes.MEETING -> Icons.Default.Group
-        else -> Icons.Default.Call
+/** Collapsible upcoming section without card-in-card borders. */
+@Composable
+internal fun DashboardUpcomingSection(
+    contacts: List<DashboardContactItem>,
+    totalUpcomingCount: Int,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onOpenPerson: (Int) -> Unit,
+    onLog: (DashboardContactItem) -> Unit,
+    onSnooze: (DashboardContactItem) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = CircleSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(CircleSpacing.xs),
+    ) {
+        CircleSectionHeader(
+            title = "Yaklaşanlar",
+            count = totalUpcomingCount,
+            trailing = {
+                IconButton(onClick = onToggle, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        contentDescription = if (expanded) "Daralt" else "Genişlet",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+        )
+        AnimatedVisibility(visible = expanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(CircleSpacing.xs)) {
+                contacts.forEach { item ->
+                    CircleSubtleCard(onClick = { onOpenPerson(item.personId) }) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = CircleSpacing.sm, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(CircleSpacing.sm),
+                        ) {
+                            CircleAvatar(name = item.personName, size = 36.dp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = item.personName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "${item.contactTypeLabel} · ${item.waveName ?: "Özel ritim"}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            CircleStatusPill(
+                                label = "${(-item.daysOverdue).coerceAtLeast(1)} gün sonra",
+                                containerColor = rhythmContainerColor(RhythmState.UPCOMING),
+                                contentColor = rhythmContentColor(RhythmState.UPCOMING),
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
-internal fun PersonWithWave.rhythmState(): RhythmState = when {
+private fun DashboardContactItem.rhythmState(): RhythmState = when {
     snoozedUntilDate != null -> RhythmState.SNOOZED
     daysOverdue > 0 -> RhythmState.OVERDUE
     daysOverdue == 0L && isDue -> RhythmState.TODAY
     else -> RhythmState.UPCOMING
 }
 
-internal fun PersonWithWave.statusText(): String {
-    return when {
-        snoozedUntilDate != null -> "Ertelendi ${formatShortDate(snoozedUntilDate)}"
-        daysOverdue > 0 -> "${daysOverdue} gün gecikti"
-        daysOverdue == 0L && isDue -> "Bugün"
-        daysOverdue < 0 -> "${-daysOverdue} gün sonra"
-        else -> "Takipte"
-    }
-}
-
-private fun PersonWithWave.upcomingStatusText(): String {
-    return when {
-        daysOverdue < 0 -> "${-daysOverdue} gün sonra · ${nextDueDateText()}"
-        else -> statusText()
-    }
-}
-
-internal fun PersonWithWave.scopeText(): String {
-    return wave?.name ?: "Kişiye özel"
-}
-
-private fun PersonWithWave.nextDateLine(): String {
-    val prefix = when {
-        snoozedUntilDate != null -> "Erteleme tarihi: ${formatShortDate(snoozedUntilDate)}"
-        daysOverdue < 0 -> "Sıradaki tarih: ${nextDueDateText()}"
-        daysOverdue == 0L && isDue -> "Bugünün ritmi: ${nextDueDateText()}"
-        daysOverdue > 0 -> "Ritim tarihi geçmiş: ${nextDueDateText()}"
-        else -> "Ritim: ${effectiveFrequencyDays} gün"
-    }
-    return "$prefix · ${groupPolicyText()}"
-}
-
-private fun PersonWithWave.groupPolicyText(): String {
-    return if (wave != null) {
-        "grup ritmi kişi kişi güncellenir"
-    } else {
-        "kişiye özel takip"
-    }
-}
-
-private fun PersonWithWave.nextDueDateText(): String {
-    val calendar = Calendar.getInstance().apply {
-        timeInMillis = lastInteractionDate
-        add(Calendar.DAY_OF_YEAR, effectiveFrequencyDays)
-    }
-    return formatShortDate(calendar.timeInMillis)
-}
-
-internal fun formatShortDate(timestamp: Long): String {
-    return SimpleDateFormat("d MMM yyyy", Locale("tr", "TR")).format(Date(timestamp))
+private fun DashboardContactItem.statusPillText(): String = when {
+    snoozedUntilDate != null -> formatShortDate(snoozedUntilDate)
+    daysOverdue > 0 -> "$daysOverdue gün gecikti"
+    daysOverdue == 0L && isDue -> "Bugün"
+    else -> "${(-daysOverdue).coerceAtLeast(1)} gün sonra"
 }

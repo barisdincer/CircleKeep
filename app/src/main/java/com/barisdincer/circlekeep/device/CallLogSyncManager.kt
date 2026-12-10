@@ -11,7 +11,7 @@ import com.barisdincer.circlekeep.data.PhoneNumberNormalizer
 
 data class CallLogSyncResult(
     val permissionGranted: Boolean,
-    val matchedCalls: Int
+    val matchedCalls: Int,
 )
 
 object CallLogSyncManager {
@@ -29,39 +29,45 @@ object CallLogSyncManager {
             .filter { it.normalizedPhoneNumber.isNotBlank() || it.phoneNumber.isNotBlank() }
         if (people.isEmpty()) return CallLogSyncResult(permissionGranted = true, matchedCalls = 0)
 
-        val exactMatches = people
+        val exactMatches: Map<String, List<Person>> = people
             .mapNotNull { person ->
                 val normalized = PhoneNumberNormalizer.normalize(
                     person.normalizedPhoneNumber.ifBlank { person.phoneNumber }
                 )
                 normalized.takeIf { it.isNotBlank() }?.let { it to person }
             }
-            .toMap()
+            .groupBy({ it.first }, { it.second })
 
-        val tailMatches = exactMatches.entries
+        val tailMatches: Map<String, List<Pair<String, Person>>> = exactMatches.entries
             .filter { it.key.length >= 10 }
-            .groupBy({ it.key.takeLast(10) }, { it.value })
+            .flatMap { (normalized, matchedPeople) ->
+                matchedPeople.map { person -> normalized.takeLast(10) to (normalized to person) }
+            }
+            .groupBy({ it.first }, { it.second })
 
         val projection = arrayOf(
             CallLog.Calls.NUMBER,
             CallLog.Calls.DATE,
-            CallLog.Calls.TYPE
+            CallLog.Calls.TYPE,
+            CallLog.Calls.DURATION,
         )
 
-        var matchedCalls = 0
-        val processedPeople = mutableSetOf<Int>()
+        val pendingCallsByPerson = linkedMapOf<Int, MutableList<Long>>()
+        val peopleById = people.associateBy { it.id }
+
         val cursor = context.contentResolver.query(
             CallLog.Calls.CONTENT_URI,
             projection,
             null,
             null,
-            "${CallLog.Calls.DATE} DESC"
+            "${CallLog.Calls.DATE} DESC",
         )
 
         cursor?.use {
             val numberIndex = it.getColumnIndexOrThrow(CallLog.Calls.NUMBER)
             val dateIndex = it.getColumnIndexOrThrow(CallLog.Calls.DATE)
             val typeIndex = it.getColumnIndexOrThrow(CallLog.Calls.TYPE)
+            val durationIndex = it.getColumnIndexOrThrow(CallLog.Calls.DURATION)
             var scannedRows = 0
 
             while (it.moveToNext() && scannedRows < MAX_ROWS_TO_SCAN) {
@@ -71,32 +77,54 @@ object CallLogSyncManager {
                 if (callType != CallLog.Calls.INCOMING_TYPE && callType != CallLog.Calls.OUTGOING_TYPE) {
                     continue
                 }
+                val durationSeconds = it.getLong(durationIndex)
+                if (durationSeconds <= 0L) continue
 
                 val phoneNumber = it.getString(numberIndex).orEmpty()
                 val normalizedPhone = PhoneNumberNormalizer.normalize(phoneNumber)
-                val person = findPerson(normalizedPhone, exactMatches, tailMatches) ?: continue
-                if (!processedPeople.add(person.id)) continue
+                val matchedPeople = findPeople(normalizedPhone, exactMatches, tailMatches)
+                if (matchedPeople.isEmpty()) continue
 
                 val timestamp = it.getLong(dateIndex)
-                repository.logCallInteraction(person, timestamp)
-                matchedCalls += 1
+                matchedPeople.forEach { person ->
+                    val lastSynced = person.lastCallLogSyncDate ?: 0L
+                    if (timestamp > lastSynced) {
+                        pendingCallsByPerson.getOrPut(person.id) { mutableListOf() }.add(timestamp)
+                    }
+                }
+            }
+        }
+
+        var matchedCalls = 0
+        pendingCallsByPerson.forEach { (personId, timestamps) ->
+            val person = peopleById[personId] ?: return@forEach
+            val lastSyncedBefore = person.lastCallLogSyncDate ?: 0L
+            // Process chronologically so lastCallLogSyncDate advances cleanly without skipping older calls.
+            timestamps.distinct().sorted().forEach { timestamp ->
+                if (repository.logCallInteraction(person, timestamp, lastSyncedBefore)) {
+                    matchedCalls += 1
+                }
             }
         }
 
         return CallLogSyncResult(permissionGranted = true, matchedCalls = matchedCalls)
     }
 
-    private fun findPerson(
+    private fun findPeople(
         normalizedPhone: String,
-        exactMatches: Map<String, Person>,
-        tailMatches: Map<String, List<Person>>
-    ): Person? {
-        if (normalizedPhone.isBlank()) return null
+        exactMatches: Map<String, List<Person>>,
+        tailMatches: Map<String, List<Pair<String, Person>>>,
+    ): List<Person> {
+        if (normalizedPhone.isBlank()) return emptyList()
 
         exactMatches[normalizedPhone]?.let { return it }
 
+        if (normalizedPhone.length < 10) return emptyList()
         val phoneTail = normalizedPhone.takeLast(10)
-        val possibleTailMatches = tailMatches[phoneTail].orEmpty()
-        return possibleTailMatches.singleOrNull()
+        val candidates = tailMatches[phoneTail].orEmpty()
+            .filter { (candidatePhone, _) -> PhoneNumberNormalizer.matches(normalizedPhone, candidatePhone) }
+            .map { it.second }
+            .distinctBy { it.id }
+        return if (candidates.size == 1) candidates else emptyList()
     }
 }

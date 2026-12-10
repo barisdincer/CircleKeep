@@ -11,313 +11,324 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Contacts
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import com.barisdincer.circlekeep.data.ContactType
 import com.barisdincer.circlekeep.data.DefaultContactTypes
-import com.barisdincer.circlekeep.data.Wave
+import com.barisdincer.circlekeep.data.sortedByTurkish
+import com.barisdincer.circlekeep.ui.NetworkViewModel
 import com.barisdincer.circlekeep.ui.components.DatePickerField
 import com.barisdincer.circlekeep.ui.design.CircleCard
 import com.barisdincer.circlekeep.ui.design.CircleChip
-import com.barisdincer.circlekeep.ui.design.CircleFormSection
 import com.barisdincer.circlekeep.ui.design.CirclePrimaryButton
 import com.barisdincer.circlekeep.ui.design.CircleRadius
-import com.barisdincer.circlekeep.ui.design.CircleScreenScaffold
 import com.barisdincer.circlekeep.ui.design.CircleSpacing
 import com.barisdincer.circlekeep.ui.design.CircleTonalButton
+import com.barisdincer.circlekeep.ui.design.CircleTopBar
+import com.barisdincer.circlekeep.ui.design.contactTypeIcon
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AddPersonScreen(
-    waves: List<Wave>,
-    contactTypes: List<ContactType>,
+    viewModel: NetworkViewModel,
     initialWaveId: Int? = null,
-    onBack: () -> Unit,
-    onAdd: (String, String, Int?, String?, String?, Long?, String, Int?) -> Unit
+    onNavigateBack: () -> Unit,
 ) {
-    var name by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
-    var contactLookupKey by remember { mutableStateOf<String?>(null) }
-    var selectedWaveId by remember(initialWaveId) { mutableStateOf(initialWaveId) }
-    val typeOptions = contactTypes.ifEmpty { DefaultContactTypes.all }
-    var selectedTypeKey by remember(typeOptions) { mutableStateOf(typeOptions.first().key) }
-    var customFrequency by remember { mutableStateOf("") }
-    var hasInitialContact by remember { mutableStateOf(true) }
-    var initialContactDate by remember { mutableStateOf(System.currentTimeMillis()) }
-    var initialNote by remember { mutableStateOf("") }
-    var expanded by remember { mutableStateOf(false) }
-    var typeExpanded by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val waves by viewModel.waves.collectAsState()
+    val activeContactTypes by viewModel.activeContactTypes.collectAsState()
+    val availableTypes = remember(activeContactTypes) { activeContactTypes.ifEmpty { DefaultContactTypes.all } }
+    val snackbarHostState = remember { SnackbarHostState() }
 
-    val contactPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickContact()) { uri: Uri? ->
+    var name by rememberSaveable { mutableStateOf("") }
+    var phoneNumber by rememberSaveable { mutableStateOf("") }
+    var contactLookupKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedWaveId by rememberSaveable { mutableStateOf(initialWaveId) }
+    var customFrequencyText by rememberSaveable { mutableStateOf("") }
+    var selectedTypeKey by rememberSaveable { mutableStateOf(DefaultContactTypes.CALL) }
+    var recordInitialContact by rememberSaveable { mutableStateOf(false) }
+    var initialTimestamp by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
+    var initialNote by rememberSaveable { mutableStateOf("") }
+
+    val contactPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickContact()
+    ) { uri: Uri? ->
         if (uri != null) {
-            val details = getContactDetails(context, uri)
-            name = details.name
-            phone = details.phoneNumber
-            contactLookupKey = details.lookupKey
-        }
-    }
-
-    val requestPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
-        if (isGranted) {
-            contactPicker.launch(null)
-        }
-    }
-
-    CircleScreenScaffold(title = "Kişi ekle", onBack = onBack) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .imePadding()
-                .padding(horizontal = CircleSpacing.md),
-            contentPadding = PaddingValues(top = CircleSpacing.xs, bottom = CircleSpacing.xxl),
-            verticalArrangement = Arrangement.spacedBy(CircleSpacing.sm)
-        ) {
-            item {
-                Text(
-                    "Kişinin ritmini ve ilk temasını kaydedip net bir başlangıç yapabilirsin.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            item {
-                CircleTonalButton(
-                    text = "Rehberden seç",
-                    icon = Icons.Default.Contacts,
-                    onClick = {
-                        when (PackageManager.PERMISSION_GRANTED) {
-                            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) -> contactPicker.launch(null)
-                            else -> requestPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-
-            item {
-                CircleCard {
-                    Column(modifier = Modifier.padding(CircleSpacing.md), verticalArrangement = Arrangement.spacedBy(CircleSpacing.sm)) {
-                        OutlinedTextField(
-                            value = name,
-                            onValueChange = { name = it },
-                            label = { Text("İsim") },
-                            shape = RoundedCornerShape(CircleRadius.control),
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
-                        OutlinedTextField(
-                            value = phone,
-                            onValueChange = { phone = it },
-                            label = { Text("Telefon") },
-                            shape = RoundedCornerShape(CircleRadius.control),
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
-                    }
+            scope.launch {
+                val picked = withContext(Dispatchers.IO) { readPickedContact(context.applicationContext, uri) }
+                if (picked != null) {
+                    name = picked.name
+                    phoneNumber = picked.phoneNumber
+                    contactLookupKey = picked.lookupKey
                 }
             }
+        }
+    }
 
-            item {
-                CircleFormSection(title = "Ritim", subtitle = "Bu kişiye hangi sıklıkta ulaşmak istiyorsun?") {
-                    ExposedDropdownMenuBox(
-                        expanded = expanded,
-                        onExpandedChange = { expanded = !expanded }
-                    ) {
-                        val selectedWaveName = waves.find { it.id == selectedWaveId }?.name ?: "Grup yok"
-                        OutlinedTextField(
-                            value = selectedWaveName,
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Grup") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                            shape = RoundedCornerShape(CircleRadius.control),
-                            modifier = Modifier
-                                .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true)
-                                .fillMaxWidth()
-                        )
-                        ExposedDropdownMenu(
-                            expanded = expanded,
-                            onDismissRequest = { expanded = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Grup yok") },
-                                onClick = {
-                                    selectedWaveId = null
-                                    expanded = false
-                                }
-                            )
-                            waves.forEach { wave ->
-                                DropdownMenuItem(
-                                    text = { Text("${wave.name} (${wave.frequencyDays} gün)") },
-                                    onClick = {
-                                        selectedWaveId = wave.id
-                                        expanded = false
-                                    }
-                                )
-                            }
-                        }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            contactPickerLauncher.launch(null)
+        } else {
+            scope.launch { snackbarHostState.showSnackbar("Rehber izni verilmedi.") }
+        }
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            CircleTopBar(
+                title = "Yeni kişi",
+                onBack = onNavigateBack,
+            )
+        },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .navigationBarsPadding()
+                .padding(horizontal = CircleSpacing.md, vertical = CircleSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(CircleSpacing.sm),
+        ) {
+            CircleTonalButton(
+                text = "Rehberden kişi seç",
+                icon = Icons.Outlined.Contacts,
+                onClick = {
+                    val granted = ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.READ_CONTACTS,
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (granted) {
+                        contactPickerLauncher.launch(null)
+                    } else {
+                        permissionLauncher.launch(Manifest.permission.READ_CONTACTS)
                     }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            CircleCard {
+                Column(
+                    modifier = Modifier.padding(CircleSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(CircleSpacing.sm),
+                ) {
+                    Text("Kimlik", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     OutlinedTextField(
-                        value = customFrequency,
-                        onValueChange = { customFrequency = it.filter { char -> char.isDigit() } },
-                        label = { Text("Kişiye özel ritim") },
-                        placeholder = { Text("Örn. 90; boşsa grup ritmi") },
-                        modifier = Modifier.fillMaxWidth(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("Ad soyad") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                         shape = RoundedCornerShape(CircleRadius.control),
-                        singleLine = true
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = phoneNumber,
+                        onValueChange = { phoneNumber = it },
+                        label = { Text("Telefon (opsiyonel)") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        shape = RoundedCornerShape(CircleRadius.control),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
 
-            item {
-                CircleFormSection(title = "İletişim", subtitle = "Varsayılan temas türü ve başlangıç noktası.") {
-                    ExposedDropdownMenuBox(
-                        expanded = typeExpanded,
-                        onExpandedChange = { typeExpanded = !typeExpanded }
+            CircleCard {
+                Column(
+                    modifier = Modifier.padding(CircleSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(CircleSpacing.sm),
+                ) {
+                    Text("Ritim ve grup", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(CircleSpacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(CircleSpacing.xs),
                     ) {
-                        val selectedType = typeOptions.find { it.key == selectedTypeKey } ?: typeOptions.first()
-                        OutlinedTextField(
-                            value = selectedType.label,
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Varsayılan iletişim türü") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeExpanded) },
-                            shape = RoundedCornerShape(CircleRadius.control),
-                            modifier = Modifier
-                                .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true)
-                                .fillMaxWidth()
+                        CircleChip(
+                            label = "Grup yok",
+                            selected = selectedWaveId == null,
+                            onClick = { selectedWaveId = null },
                         )
-                        ExposedDropdownMenu(
-                            expanded = typeExpanded,
-                            onDismissRequest = { typeExpanded = false }
-                        ) {
-                            typeOptions.forEach { type ->
-                                DropdownMenuItem(
-                                    text = { Text(type.label) },
-                                    onClick = {
-                                        selectedTypeKey = type.key
-                                        typeExpanded = false
-                                    }
-                                )
-                            }
+                        waves.sortedByTurkish { it.name }.forEach { wave ->
+                            CircleChip(
+                                label = "${wave.name} (${wave.frequencyDays}g)",
+                                selected = selectedWaveId == wave.id,
+                                onClick = { selectedWaveId = wave.id },
+                            )
                         }
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CircleChip(hasInitialContact, "Son temas var") { hasInitialContact = true }
-                        CircleChip(!hasInitialContact, "Bugünden takip et") { hasInitialContact = false }
+                    OutlinedTextField(
+                        value = customFrequencyText,
+                        onValueChange = { value -> customFrequencyText = value.filter { it.isDigit() } },
+                        label = { Text("Özel sıklık (gün, opsiyonel)") },
+                        placeholder = { Text("Boş bırakılırsa grup ritmi kullanılır") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        shape = RoundedCornerShape(CircleRadius.control),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            CircleCard {
+                Column(
+                    modifier = Modifier.padding(CircleSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(CircleSpacing.sm),
+                ) {
+                    Text("Tercih edilen temas", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(CircleSpacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(CircleSpacing.xs),
+                    ) {
+                        availableTypes.forEach { type ->
+                            CircleChip(
+                                label = type.label,
+                                selected = selectedTypeKey == type.key,
+                                leadingIcon = contactTypeIcon(type.key),
+                                onClick = { selectedTypeKey = type.key },
+                            )
+                        }
                     }
-                    if (hasInitialContact) {
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(CircleSpacing.xs)) {
+                        CircleChip(
+                            label = "Sadece kişi ekle",
+                            selected = !recordInitialContact,
+                            onClick = { recordInitialContact = false },
+                        )
+                        CircleChip(
+                            label = "Son teması da kaydet",
+                            selected = recordInitialContact,
+                            onClick = { recordInitialContact = true },
+                        )
+                    }
+
+                    if (recordInitialContact) {
                         DatePickerField(
                             label = "Son temas tarihi",
-                            selectedMillis = initialContactDate,
-                            onDateSelected = { initialContactDate = it }
+                            selectedMillis = initialTimestamp,
+                            onDateSelected = { initialTimestamp = it },
                         )
                         OutlinedTextField(
                             value = initialNote,
                             onValueChange = { initialNote = it },
-                            label = { Text("İlk temas notu") },
-                            placeholder = { Text("İsteğe bağlı") },
-                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Kısa not (opsiyonel)") },
                             minLines = 2,
-                            shape = RoundedCornerShape(CircleRadius.control)
+                            maxLines = 3,
+                            shape = RoundedCornerShape(CircleRadius.control),
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }
             }
 
-            item {
-                CirclePrimaryButton(
-                    text = "Kişiyi kaydet",
-                    enabled = name.isNotBlank(),
-                    onClick = {
-                        if (name.isNotBlank()) {
-                            onAdd(
-                                name,
-                                phone,
-                                selectedWaveId,
-                                contactLookupKey,
-                                selectedTypeKey,
-                                if (hasInitialContact) initialContactDate else null,
-                                initialNote,
-                                customFrequency.toIntOrNull()?.takeIf { it > 0 }
-                            )
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            CirclePrimaryButton(
+                text = "Kişiyi kaydet",
+                enabled = name.trim().isNotEmpty(),
+                onClick = {
+                    val customDays = customFrequencyText.toIntOrNull()?.takeIf { it > 0 }
+                    viewModel.addPerson(
+                        name = name.trim(),
+                        phoneNumber = phoneNumber.trim(),
+                        waveId = selectedWaveId,
+                        contactLookupKey = contactLookupKey,
+                        initialInteractionType = if (recordInitialContact) selectedTypeKey else selectedTypeKey,
+                        initialInteractionTimestamp = if (recordInitialContact) initialTimestamp else null,
+                        initialInteractionNote = if (recordInitialContact) initialNote.trim() else "",
+                        customFrequencyDays = customDays,
+                    )
+                    onNavigateBack()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = CircleSpacing.xs),
+            )
         }
     }
 }
 
-data class ContactDetails(
+private data class PickedContact(
     val name: String,
     val phoneNumber: String,
-    val lookupKey: String?
+    val lookupKey: String?,
 )
 
-fun getContactDetails(context: Context, contactUri: Uri): ContactDetails {
+private fun readPickedContact(context: Context, contactUri: Uri): PickedContact? {
+    var contactId: String? = null
     var name = ""
-    var phone = ""
     var lookupKey: String? = null
-    val cursor = context.contentResolver.query(contactUri, null, null, null, null)
-    cursor?.use {
-        if (it.moveToFirst()) {
-            val nameIdx = it.getColumnIndex(ContactsContract.Contacts.DISPLAY_NAME)
-            val idIdx = it.getColumnIndex(ContactsContract.Contacts._ID)
-            val hasPhoneIdx = it.getColumnIndex(ContactsContract.Contacts.HAS_PHONE_NUMBER)
-            val lookupKeyIdx = it.getColumnIndex(ContactsContract.Contacts.LOOKUP_KEY)
 
-            if (nameIdx >= 0) name = it.getString(nameIdx) ?: ""
-            if (lookupKeyIdx >= 0) lookupKey = it.getString(lookupKeyIdx)
-            val id = if (idIdx >= 0) it.getString(idIdx) else null
-            val hasPhone = if (hasPhoneIdx >= 0) it.getInt(hasPhoneIdx) > 0 else false
+    context.contentResolver.query(
+        contactUri,
+        arrayOf(
+            ContactsContract.Contacts._ID,
+            ContactsContract.Contacts.DISPLAY_NAME,
+            ContactsContract.Contacts.LOOKUP_KEY,
+        ),
+        null,
+        null,
+        null,
+    )?.use { cursor ->
+        if (cursor.moveToFirst()) {
+            contactId = cursor.getString(0)
+            name = cursor.getString(1).orEmpty().trim()
+            lookupKey = cursor.getString(2)
+        }
+    }
 
-            if (hasPhone && id != null) {
-                val pCursor = context.contentResolver.query(
-                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                    null,
-                    "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID} = ?",
-                    arrayOf(id),
-                    null
-                )
-                pCursor?.use { pc ->
-                    if (pc.moveToFirst()) {
-                        val pIdx = pc.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-                        if (pIdx >= 0) phone = pc.getString(pIdx) ?: ""
-                    }
-                }
+    var phone = ""
+    if (!contactId.isNullOrBlank()) {
+        context.contentResolver.query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
+            "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID} = ?",
+            arrayOf(contactId),
+            null,
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                phone = cursor.getString(0).orEmpty().trim()
             }
         }
     }
-    return ContactDetails(name = name, phoneNumber = phone, lookupKey = lookupKey)
+
+    return if (name.isBlank()) null else PickedContact(name, phone, lookupKey)
 }

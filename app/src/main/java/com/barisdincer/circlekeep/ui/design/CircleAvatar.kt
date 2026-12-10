@@ -15,20 +15,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.util.Locale
+import com.barisdincer.circlekeep.data.turkishInitials
+import com.barisdincer.circlekeep.ui.theme.CircleTheme
 
-/** Round avatar with initials over a deterministic warm tone derived from [name]. */
+/** Round avatar with Turkish-safe initials over a light/dark calibrated tone. */
 @Composable
 fun CircleAvatar(
     name: String,
     modifier: Modifier = Modifier,
-    size: Dp = 44.dp,
+    size: Dp = 42.dp,
     overrideContainer: Color? = null,
     overrideContent: Color? = null,
 ) {
-    val tone = avatarToneFor(name)
+    val tone = avatarToneFor(name, isDark = CircleTheme.extras.isDark)
     val container = overrideContainer ?: tone.container
     val content = overrideContent ?: tone.content
+    val initials = name.turkishInitials(maxChars = 2).ifBlank { "?" }
+
     Box(
         modifier = modifier
             .size(size)
@@ -37,20 +40,11 @@ fun CircleAvatar(
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = initialsFor(name),
+            text = initials,
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
             fontSize = (size.value * 0.36f).sp,
             color = content,
         )
-    }
-}
-
-private fun initialsFor(name: String): String {
-    val parts = name.trim().split(" ", "-").filter { it.isNotBlank() }
-    return when {
-        parts.isEmpty() -> "?"
-        parts.size == 1 -> parts.first().take(1).uppercase(Locale("tr", "TR"))
-        else -> (parts.first().take(1) + parts.last().take(1)).uppercase(Locale("tr", "TR"))
     }
 }

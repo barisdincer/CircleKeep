@@ -1,45 +1,33 @@
 package com.barisdincer.circlekeep.ui.waves
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -47,49 +35,53 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.barisdincer.circlekeep.data.ContactType
 import com.barisdincer.circlekeep.data.Wave
+import com.barisdincer.circlekeep.data.containsTurkishIgnoreCase
+import com.barisdincer.circlekeep.data.sortedByTurkish
 import com.barisdincer.circlekeep.ui.NetworkViewModel
 import com.barisdincer.circlekeep.ui.design.CircleCard
+import com.barisdincer.circlekeep.ui.design.CircleDestructiveDialog
 import com.barisdincer.circlekeep.ui.design.CircleEmptyState
 import com.barisdincer.circlekeep.ui.design.CircleFab
-import com.barisdincer.circlekeep.ui.design.CirclePrimaryButton
+import com.barisdincer.circlekeep.ui.design.CircleIconAction
 import com.barisdincer.circlekeep.ui.design.CircleRadius
-import com.barisdincer.circlekeep.ui.design.CircleScreenScaffold
 import com.barisdincer.circlekeep.ui.design.CircleSearchField
+import com.barisdincer.circlekeep.ui.design.CircleSegmentedTabs
 import com.barisdincer.circlekeep.ui.design.CircleSpacing
+import com.barisdincer.circlekeep.ui.design.CircleTopBar
+import com.barisdincer.circlekeep.ui.design.contactTypeIcon
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WavesScreen(viewModel: NetworkViewModel, onGroupClick: (Int) -> Unit) {
+fun WavesScreen(
+    viewModel: NetworkViewModel,
+    onQuickSearch: (() -> Unit)?,
+    onGroupClick: (Int) -> Unit,
+) {
     val waves by viewModel.waves.collectAsState()
     val people by viewModel.people.collectAsState()
-    val interactions by viewModel.interactions.collectAsState()
-    val contactRhythms by viewModel.personContactRhythms.collectAsState()
-    val contactTypes by viewModel.activeContactTypes.collectAsState()
+    val contactTypes by viewModel.contactTypes.collectAsState()
+    val allInteractions by viewModel.allInteractions.collectAsState()
     val managementMessage by viewModel.managementMessage.collectAsState()
-    val snackbarHostState = remember { SnackbarHostState() }
 
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var sheetState by remember { mutableStateOf<ManagementSheet?>(null) }
-    var searchQuery by remember { mutableStateOf("") }
-    val filteredWaves = remember(waves, searchQuery) {
-        if (searchQuery.isBlank()) waves else waves.filter { it.name.contains(searchQuery.trim(), ignoreCase = true) }
-    }
-    val filteredContactTypes = remember(contactTypes, searchQuery) {
-        if (searchQuery.isBlank()) {
-            contactTypes
-        } else {
-            contactTypes.filter { it.label.contains(searchQuery.trim(), ignoreCase = true) }
-        }
-    }
+    val snackbarHostState = remember { SnackbarHostState() }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var waveSearch by rememberSaveable { mutableStateOf("") }
+    var typeSearch by rememberSaveable { mutableStateOf("") }
+
+    var showNewWaveSheet by remember { mutableStateOf(false) }
+    var editingWave by remember { mutableStateOf<Wave?>(null) }
+    var deletingWave by remember { mutableStateOf<Wave?>(null) }
+    var showNewTypeSheet by remember { mutableStateOf(false) }
+    var editingType by remember { mutableStateOf<ContactType?>(null) }
+    var deletingType by remember { mutableStateOf<ContactType?>(null) }
 
     LaunchedEffect(managementMessage) {
         val message = managementMessage ?: return@LaunchedEffect
@@ -97,404 +89,351 @@ fun WavesScreen(viewModel: NetworkViewModel, onGroupClick: (Int) -> Unit) {
         viewModel.clearManagementMessage()
     }
 
-    CircleScreenScaffold(
-        title = "Gruplar",
-        subtitle = "Ritim gruplarını ve iletişim türlerini yönet",
+    val memberCountByWave = remember(people) { people.groupingBy { it.waveId }.eachCount() }
+    val usageCountByType = remember(allInteractions) { allInteractions.groupingBy { it.type }.eachCount() }
+
+    val filteredWaves = remember(waves, waveSearch) {
+        waves.filter { it.name.containsTurkishIgnoreCase(waveSearch) }
+            .sortedWith(compareBy<Wave> { it.frequencyDays }.thenBy { it.name })
+    }
+    val filteredTypes = remember(contactTypes, typeSearch) {
+        contactTypes.filter { it.label.containsTurkishIgnoreCase(typeSearch) }
+            .sortedWith(compareBy<ContactType> { !it.isActive }.thenBy { it.sortOrder }.thenBy { it.label })
+    }
+
+    WavesScreenContent(
+        selectedTab = selectedTab,
+        waves = filteredWaves,
+        totalWavesCount = waves.size,
+        memberCountByWave = memberCountByWave,
+        contactTypes = filteredTypes,
+        totalTypesCount = contactTypes.size,
+        usageCountByType = usageCountByType,
+        waveSearch = waveSearch,
+        typeSearch = typeSearch,
+        snackbarHostState = snackbarHostState,
+        onSelectTab = { selectedTab = it },
+        onWaveSearchChange = { waveSearch = it },
+        onTypeSearchChange = { typeSearch = it },
+        onQuickSearch = onQuickSearch,
+        onAddClick = {
+            if (selectedTab == 0) showNewWaveSheet = true else showNewTypeSheet = true
+        },
+        onGroupClick = onGroupClick,
+        onEditWave = { editingWave = it },
+        onDeleteWave = { deletingWave = it },
+        onEditType = { editingType = it },
+        onToggleTypeActive = { viewModel.setContactTypeActive(it.key, !it.isActive) },
+        onDeleteType = { deletingType = it },
+    )
+
+    if (showNewWaveSheet) {
+        WaveEditorSheet(
+            wave = null,
+            onDismiss = { showNewWaveSheet = false },
+            onSave = { name, days ->
+                viewModel.addWave(name, days)
+                showNewWaveSheet = false
+            },
+        )
+    }
+
+    editingWave?.let { wave ->
+        WaveEditorSheet(
+            wave = wave,
+            onDismiss = { editingWave = null },
+            onSave = { name, days ->
+                viewModel.updateWave(wave.copy(name = name, frequencyDays = days))
+                editingWave = null
+            },
+        )
+    }
+
+    deletingWave?.let { wave ->
+        CircleDestructiveDialog(
+            title = "${wave.name} silinsin mi?",
+            body = "Grupta kişi yoksa kalıcı olarak kaldırılır.",
+            confirmLabel = "Sil",
+            onConfirm = {
+                viewModel.deleteWave(wave.id)
+                deletingWave = null
+            },
+            onDismiss = { deletingWave = null },
+        )
+    }
+
+    if (showNewTypeSheet) {
+        ContactTypeEditorSheet(
+            contactType = null,
+            onDismiss = { showNewTypeSheet = false },
+            onSave = { label ->
+                viewModel.addContactType(label)
+                showNewTypeSheet = false
+            },
+        )
+    }
+
+    editingType?.let { type ->
+        ContactTypeEditorSheet(
+            contactType = type,
+            onDismiss = { editingType = null },
+            onSave = { label ->
+                viewModel.renameContactType(type.key, label)
+                editingType = null
+            },
+        )
+    }
+
+    deletingType?.let { type ->
+        CircleDestructiveDialog(
+            title = "${type.label} kaldırılsın mı?",
+            body = if (type.isDefault) {
+                "Varsayılan tür gizlenir; mevcut temas geçmişin korunur."
+            } else {
+                "Bu iletişim türü kullanılmıyorsa kalıcı olarak silinir."
+            },
+            confirmLabel = "Kaldır",
+            onConfirm = {
+                viewModel.deleteContactType(type.key)
+                deletingType = null
+            },
+            onDismiss = { deletingType = null },
+        )
+    }
+}
+
+@Composable
+internal fun WavesScreenContent(
+    selectedTab: Int,
+    waves: List<Wave>,
+    totalWavesCount: Int,
+    memberCountByWave: Map<Int?, Int>,
+    contactTypes: List<ContactType>,
+    totalTypesCount: Int,
+    usageCountByType: Map<String, Int>,
+    waveSearch: String,
+    typeSearch: String,
+    snackbarHostState: SnackbarHostState,
+    onSelectTab: (Int) -> Unit,
+    onWaveSearchChange: (String) -> Unit,
+    onTypeSearchChange: (String) -> Unit,
+    onQuickSearch: (() -> Unit)?,
+    onAddClick: () -> Unit,
+    onGroupClick: (Int) -> Unit,
+    onEditWave: (Wave) -> Unit,
+    onDeleteWave: (Wave) -> Unit,
+    onEditType: (ContactType) -> Unit,
+    onToggleTypeActive: (ContactType) -> Unit,
+    onDeleteType: (ContactType) -> Unit,
+) {
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        floatingActionButton = {
-            CircleFab(
-                onClick = {
-                    sheetState = if (selectedTab == 0) ManagementSheet.EditGroup(null) else ManagementSheet.EditContactType(null)
+        topBar = {
+            CircleTopBar(
+                title = "Gruplar",
+                subtitle = "$totalWavesCount grup · $totalTypesCount iletişim türü",
+                actions = {
+                    if (onQuickSearch != null) {
+                        CircleIconAction(
+                            icon = Icons.Outlined.Search,
+                            contentDescription = "Hızlı ara",
+                            onClick = onQuickSearch,
+                        )
+                    }
                 },
-                icon = Icons.Default.Add,
-                contentDescription = if (selectedTab == 0) "Grup ekle" else "Tür ekle",
             )
         },
-    ) { padding ->
+        floatingActionButton = {
+            CircleFab(
+                icon = Icons.Outlined.Add,
+                contentDescription = if (selectedTab == 0) "Yeni grup" else "Yeni iletişim türü",
+                onClick = onAddClick,
+            )
+        },
+    ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = CircleSpacing.md),
-            contentPadding = PaddingValues(top = CircleSpacing.xs, bottom = CircleSpacing.xxl),
-            verticalArrangement = Arrangement.spacedBy(CircleSpacing.sm)
+                .padding(innerPadding),
+            contentPadding = PaddingValues(
+                start = CircleSpacing.md,
+                end = CircleSpacing.md,
+                top = CircleSpacing.xs,
+                bottom = 96.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(CircleSpacing.sm),
         ) {
-            item {
-                Text(
-                    "İlişki ritmini iki yerden yönet: kişilerin ait olduğu gruplar ve onlarla temas kurma türlerin.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            item(key = "tabs") {
+                CircleSegmentedTabs(
+                    tabs = listOf("Gruplar", "İletişim türleri"),
+                    selectedIndex = selectedTab,
+                    onSelect = onSelectTab,
                 )
             }
 
-            item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(CircleRadius.control),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                ) {
-                    TabRow(
-                        selectedTabIndex = selectedTab,
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = MaterialTheme.colorScheme.primary,
-                    ) {
-                        Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Gruplar", style = MaterialTheme.typography.labelLarge) })
-                        Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("İletişim türleri", style = MaterialTheme.typography.labelLarge) })
-                    }
-                }
-            }
-
-            item {
+            item(key = "search") {
                 CircleSearchField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = if (selectedTab == 0) "Grup ara" else "İletişim türü ara"
+                    value = if (selectedTab == 0) waveSearch else typeSearch,
+                    onValueChange = { if (selectedTab == 0) onWaveSearchChange(it) else onTypeSearchChange(it) },
+                    placeholder = if (selectedTab == 0) "Grup ara" else "İletişim türü ara",
                 )
             }
 
             if (selectedTab == 0) {
                 if (waves.isEmpty()) {
-                    item {
+                    item(key = "empty_waves") {
                         CircleEmptyState(
-                            title = "Henüz grup yok",
-                            body = "Yakınlar için 7 gün, arkadaşlar için 21 gün gibi kişisel ritimler ekleyebilirsin.",
-                            icon = Icons.Default.Group,
+                            icon = Icons.Outlined.Groups,
+                            title = "Grup bulunamadı",
+                            body = "Yeni bir hatırlatma grubu oluşturup kişilerini ekleyebilirsin.",
+                            actionLabel = "Grup ekle",
+                            onAction = onAddClick,
                         )
                     }
-                }
-                if (waves.isNotEmpty() && filteredWaves.isEmpty()) {
-                    item {
-                        CircleEmptyState(
-                            title = "Eşleşen grup yok",
-                            body = "Aramayı temizleyerek tüm grupları yeniden görebilirsin."
-                        )
+                } else {
+                    items(waves, key = { "wave_${it.id}" }) { wave ->
+                        val count = memberCountByWave[wave.id] ?: 0
+                        CircleCard(onClick = { onGroupClick(wave.id) }) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = CircleSpacing.md, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(CircleSpacing.sm),
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(CircleRadius.control),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier.size(42.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Groups,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Text(
+                                        text = wave.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "${wave.frequencyDays} günde bir · $count kişi",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                IconButton(onClick = { onEditWave(wave) }, modifier = Modifier.size(40.dp)) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Edit,
+                                        contentDescription = "Düzenle",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                IconButton(onClick = { onDeleteWave(wave) }, modifier = Modifier.size(40.dp)) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DeleteOutline,
+                                        contentDescription = "Sil",
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
-                }
-                items(filteredWaves, key = { it.id }) { wave ->
-                    GroupCard(
-                        wave = wave,
-                        personCount = people.count { it.waveId == wave.id },
-                        onClick = { onGroupClick(wave.id) },
-                        onEdit = { sheetState = ManagementSheet.EditGroup(wave) },
-                        onDelete = { sheetState = ManagementSheet.DeleteGroup(wave) }
-                    )
                 }
             } else {
-                if (contactTypes.isEmpty()) {
-                    item {
-                        CircleEmptyState(
-                            title = "Aktif iletişim türü yok",
-                            body = "Arama, mesaj, buluşma gibi hızlı aksiyon türlerini buradan ekleyebilirsin.",
-                            icon = Icons.Default.Schedule,
-                        )
+                items(contactTypes, key = { "type_${it.key}" }) { type ->
+                    val usageCount = usageCountByType[type.key] ?: 0
+                    CircleCard {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = CircleSpacing.md, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(CircleSpacing.sm),
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(CircleRadius.control),
+                                color = if (type.isActive) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                                modifier = Modifier.size(42.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = contactTypeIcon(type.key),
+                                        contentDescription = null,
+                                        tint = if (type.isActive) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = type.label,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = buildString {
+                                        append("$usageCount temas")
+                                        if (!type.isActive) append(" · Gizli")
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            IconButton(onClick = { onToggleTypeActive(type) }, modifier = Modifier.size(40.dp)) {
+                                Icon(
+                                    imageVector = if (type.isActive) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
+                                    contentDescription = if (type.isActive) "Gizle" else "Göster",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            IconButton(onClick = { onEditType(type) }, modifier = Modifier.size(40.dp)) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Edit,
+                                    contentDescription = "Düzenle",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            IconButton(onClick = { onDeleteType(type) }, modifier = Modifier.size(40.dp)) {
+                                Icon(
+                                    imageVector = Icons.Outlined.DeleteOutline,
+                                    contentDescription = "Kaldır",
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
                     }
                 }
-                if (contactTypes.isNotEmpty() && filteredContactTypes.isEmpty()) {
-                    item {
-                        CircleEmptyState(
-                            title = "Eşleşen tür yok",
-                            body = "Aramayı temizleyerek tüm iletişim türlerini yeniden görebilirsin."
-                        )
-                    }
-                }
-                items(filteredContactTypes, key = { it.key }) { type ->
-                    ContactTypeCard(
-                        type = type,
-                        usageCount = contactRhythms.count { it.contactTypeKey == type.key } + interactions.count { it.type == type.key },
-                        onEdit = { sheetState = ManagementSheet.EditContactType(type) },
-                        onDelete = { sheetState = ManagementSheet.DeleteContactType(type) }
-                    )
-                }
-            }
-        }
-
-        sheetState?.let { sheet ->
-            ModalBottomSheet(
-                onDismissRequest = { sheetState = null },
-                containerColor = MaterialTheme.colorScheme.surface
-            ) {
-                when (sheet) {
-                    is ManagementSheet.EditGroup -> GroupSheetContent(
-                        wave = sheet.wave,
-                        onDismiss = { sheetState = null },
-                        onSave = { name, days ->
-                            if (sheet.wave == null) {
-                                viewModel.addWave(name, days)
-                            } else {
-                                viewModel.updateWave(sheet.wave.copy(name = name, frequencyDays = days))
-                            }
-                            sheetState = null
-                        }
-                    )
-                    is ManagementSheet.EditContactType -> ContactTypeSheetContent(
-                        type = sheet.type,
-                        onDismiss = { sheetState = null },
-                        onSave = { label ->
-                            if (sheet.type == null) {
-                                viewModel.addContactType(label)
-                            } else {
-                                viewModel.renameContactType(sheet.type.key, label)
-                            }
-                            sheetState = null
-                        }
-                    )
-                    is ManagementSheet.DeleteGroup -> DeleteSheetContent(
-                        title = "${sheet.wave.name} kaldırılsın mı?",
-                        body = "Bu işlem sadece grup boşsa tamamlanır. İçinde kişi varsa önce kişileri başka gruba taşıman gerekir.",
-                        confirmLabel = "Grubu kaldır",
-                        onDismiss = { sheetState = null },
-                        onConfirm = {
-                            viewModel.deleteWave(sheet.wave.id)
-                            sheetState = null
-                        }
-                    )
-                    is ManagementSheet.DeleteContactType -> DeleteSheetContent(
-                        title = "${sheet.type.label} kaldırılsın mı?",
-                        body = "Bu tür kişi tercihlerinde veya temas geçmişinde kullanılıyorsa işlem engellenir.",
-                        confirmLabel = "Türü kaldır",
-                        onDismiss = { sheetState = null },
-                        onConfirm = {
-                            viewModel.deleteContactType(sheet.type.key)
-                            sheetState = null
-                        }
-                    )
-                }
             }
         }
     }
-}
-
-@Composable
-private fun GroupCard(
-    wave: Wave,
-    personCount: Int,
-    onClick: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit
-) {
-    CircleCard(onClick = onClick) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(CircleSpacing.md),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(CircleRadius.control))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Default.Group, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(wave.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        "${wave.frequencyDays} günde bir · $personCount kişi",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            IconButton(onClick = onEdit) {
-                Icon(Icons.Default.Edit, contentDescription = "Grubu düzenle")
-            }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Delete, contentDescription = "Grubu kaldır")
-            }
-        }
-    }
-}
-
-@Composable
-private fun ContactTypeCard(
-    type: ContactType,
-    usageCount: Int,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit
-) {
-    CircleCard {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(CircleSpacing.md),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(type.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(
-                    buildString {
-                        append(if (type.isDefault) "Varsayılan tür" else "Özel tür")
-                        append(" · ")
-                        append("$usageCount kullanım")
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            IconButton(onClick = onEdit) {
-                Icon(Icons.Default.Edit, contentDescription = "Türü düzenle")
-            }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Delete, contentDescription = "Türü kaldır")
-            }
-        }
-    }
-}
-
-@Composable
-private fun GroupSheetContent(
-    wave: Wave?,
-    onDismiss: () -> Unit,
-    onSave: (String, Int) -> Unit
-) {
-    var name by remember(wave?.id) { mutableStateOf(wave?.name.orEmpty()) }
-    var frequency by remember(wave?.id) { mutableStateOf(wave?.frequencyDays?.toString().orEmpty()) }
-    val days = frequency.toIntOrNull()
-    val canSave = name.isNotBlank() && days != null && days > 0
-
-    SheetContainer(
-        title = if (wave == null) "Grup ekle" else "Grubu düzenle",
-        body = "Bu grup, kişilerin varsayılan hatırlatma ritmini belirler."
-    ) {
-        OutlinedTextField(
-            value = name,
-            onValueChange = { name = it },
-            label = { Text("Grup adı") },
-            placeholder = { Text("Yakınlar") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            shape = RoundedCornerShape(CircleRadius.control)
-        )
-        OutlinedTextField(
-            value = frequency,
-            onValueChange = { frequency = it.filter { char -> char.isDigit() } },
-            label = { Text("Kaç günde bir?") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            shape = RoundedCornerShape(CircleRadius.control)
-        )
-        SheetActions(
-            confirmLabel = if (wave == null) "Ekle" else "Kaydet",
-            confirmEnabled = canSave,
-            onDismiss = onDismiss,
-            onConfirm = { onSave(name, days ?: 0) }
-        )
-    }
-}
-
-@Composable
-private fun ContactTypeSheetContent(
-    type: ContactType?,
-    onDismiss: () -> Unit,
-    onSave: (String) -> Unit
-) {
-    var label by remember(type?.key) { mutableStateOf(type?.label.orEmpty()) }
-
-    SheetContainer(
-        title = if (type == null) "İletişim türü ekle" else "Türü düzenle",
-        body = "Kişi kartlarındaki hızlı aksiyon etiketini belirler."
-    ) {
-        OutlinedTextField(
-            value = label,
-            onValueChange = { label = it },
-            label = { Text("Tür adı") },
-            placeholder = { Text("Kahve, yürüyüş, oyun") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            shape = RoundedCornerShape(CircleRadius.control)
-        )
-        SheetActions(
-            confirmLabel = if (type == null) "Ekle" else "Kaydet",
-            confirmEnabled = label.isNotBlank(),
-            onDismiss = onDismiss,
-            onConfirm = { onSave(label) }
-        )
-    }
-}
-
-@Composable
-private fun DeleteSheetContent(
-    title: String,
-    body: String,
-    confirmLabel: String,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit
-) {
-    SheetContainer(title = title, body = body) {
-        SheetActions(
-            confirmLabel = confirmLabel,
-            confirmEnabled = true,
-            onDismiss = onDismiss,
-            onConfirm = onConfirm
-        )
-    }
-}
-
-@Composable
-private fun SheetContainer(
-    title: String,
-    body: String,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .imePadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        content()
-        Spacer(modifier = Modifier.height(8.dp))
-    }
-}
-
-@Composable
-private fun SheetActions(
-    confirmLabel: String,
-    confirmEnabled: Boolean,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.End,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        TextButton(onClick = onDismiss) {
-            Text("Vazgeç")
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        if (confirmLabel.contains("kaldır", ignoreCase = true)) {
-            OutlinedButton(
-                onClick = onConfirm,
-                enabled = confirmEnabled,
-                shape = RoundedCornerShape(CircleRadius.control),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
-            ) {
-                Text(confirmLabel, color = MaterialTheme.colorScheme.error)
-            }
-        } else {
-            CirclePrimaryButton(text = confirmLabel, enabled = confirmEnabled, onClick = onConfirm)
-        }
-    }
-}
-
-private sealed interface ManagementSheet {
-    data class EditGroup(val wave: Wave?) : ManagementSheet
-    data class EditContactType(val type: ContactType?) : ManagementSheet
-    data class DeleteGroup(val wave: Wave) : ManagementSheet
-    data class DeleteContactType(val type: ContactType) : ManagementSheet
 }

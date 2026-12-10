@@ -2,99 +2,120 @@ package com.barisdincer.circlekeep.ui.people
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.PersonOff
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.barisdincer.circlekeep.ui.NetworkViewModel
-import java.text.SimpleDateFormat
-import androidx.compose.foundation.text.KeyboardOptions
 import com.barisdincer.circlekeep.data.DefaultContactTypes
 import com.barisdincer.circlekeep.data.InteractionLog
-import com.barisdincer.circlekeep.ui.components.DatePickerField
-import com.barisdincer.circlekeep.ui.design.CircleCard
-import com.barisdincer.circlekeep.ui.design.CircleChip
+import com.barisdincer.circlekeep.data.Person
+import com.barisdincer.circlekeep.ui.NetworkViewModel
 import com.barisdincer.circlekeep.ui.design.CircleDestructiveDialog
+import com.barisdincer.circlekeep.ui.design.CircleEmptyState
+import com.barisdincer.circlekeep.ui.design.CircleIconAction
 import com.barisdincer.circlekeep.ui.design.CirclePrimaryButton
-import com.barisdincer.circlekeep.ui.design.CircleRadius
-import com.barisdincer.circlekeep.ui.design.CircleScreenScaffold
+import com.barisdincer.circlekeep.ui.design.CircleSegmentedTabs
 import com.barisdincer.circlekeep.ui.design.CircleSpacing
-import java.util.Date
-import java.util.Locale
+import com.barisdincer.circlekeep.ui.design.CircleTopBar
+import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PersonDetailScreen(
     personId: Int,
     viewModel: NetworkViewModel,
-    onBack: () -> Unit,
-    onDeleted: () -> Unit
+    onNavigateBack: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val people by viewModel.people.collectAsState()
-    val person = people.find { it.id == personId }
     val waves by viewModel.waves.collectAsState()
-    val interactions by viewModel.allInteractions.collectAsState()
-    val contactTypes by viewModel.contactTypes.collectAsState()
+    val allContactTypes by viewModel.contactTypes.collectAsState()
     val activeContactTypes by viewModel.activeContactTypes.collectAsState()
-    val contactRhythms by viewModel.personContactRhythms.collectAsState()
+    val allRhythms by viewModel.personContactRhythms.collectAsState()
+    val allInteractions by viewModel.allInteractions.collectAsState()
     val uiMessage by viewModel.uiMessage.collectAsState()
-    val personInteractions = interactions.filter { it.personId == personId }.sortedByDescending { it.timestamp }
-    val personRhythms = contactRhythms.filter { it.personId == personId }
-    val selectedContactTypeKeys = if (personRhythms.isEmpty()) {
-        setOf(person?.preferredContactTypeKey ?: DefaultContactTypes.CALL)
-    } else {
-        personRhythms.filter { it.isActive }.map { it.contactTypeKey }.toSet()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val person = remember(people, personId) { people.firstOrNull { it.id == personId } }
+    val personRhythms = remember(allRhythms, personId) { allRhythms.filter { it.personId == personId } }
+    val personLogs = remember(allInteractions, personId) {
+        allInteractions.filter { it.personId == personId }.sortedByDescending { it.timestamp }
+    }
+    val availableActiveTypes = remember(activeContactTypes) {
+        activeContactTypes.ifEmpty { DefaultContactTypes.all }
+    }
+    val trackedTypeKeys = remember(person, personRhythms) {
+        if (personRhythms.isNotEmpty()) {
+            personRhythms.filter { it.isActive }.map { it.contactTypeKey }.toSet()
+        } else {
+            person?.preferredContactTypeKey?.let { setOf(it) }.orEmpty()
+        }
     }
 
-    var editName by remember { mutableStateOf(person?.name.orEmpty()) }
-    var editPhone by remember { mutableStateOf(person?.phoneNumber.orEmpty()) }
-    var editWaveId by remember { mutableStateOf(person?.waveId) }
-    var editReminderEnabled by remember { mutableStateOf(person?.reminderEnabled ?: true) }
-    var editPreferredContactTypeKey by remember { mutableStateOf(person?.preferredContactTypeKey.orEmpty()) }
-    var editNotes by remember { mutableStateOf(person?.notes ?: "") }
-    var editTags by remember { mutableStateOf(person?.tags ?: "") }
-    var editRhythmFrequencies by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
-    var editMemoryNotes by remember { mutableStateOf(person?.memoryNotes ?: "") }
-    var editNextHint by remember { mutableStateOf(person?.nextConversationHint ?: "") }
-    var editImportantLabel by remember { mutableStateOf(person?.importantDateLabel ?: "") }
-    var editImportantDateMillis by remember { mutableStateOf(person?.importantDateMillis) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    var showDeletePersonDialog by remember { mutableStateOf(false) }
+    var showQuickLogSheet by remember { mutableStateOf(false) }
     var editingLog by remember { mutableStateOf<InteractionLog?>(null) }
     var deletingLog by remember { mutableStateOf<InteractionLog?>(null) }
-    var showDeletePersonDialog by remember { mutableStateOf(false) }
-    var waveExpanded by remember { mutableStateOf(false) }
-    var typeExpanded by remember { mutableStateOf(false) }
-    var selectedTab by remember { mutableIntStateOf(0) }
-    val context = LocalContext.current
-    val snackbarHostState = remember { SnackbarHostState() }
 
-    LaunchedEffect(person, personRhythms, activeContactTypes) {
-        if (person != null) {
-            val rhythmsByType = personRhythms.associateBy { it.contactTypeKey }
-            editName = person.name
-            editPhone = person.phoneNumber
-            editWaveId = person.waveId
-            editReminderEnabled = person.reminderEnabled
-            editPreferredContactTypeKey = person.preferredContactTypeKey
-            editNotes = person.notes
-            editTags = person.tags
-            editRhythmFrequencies = activeContactTypes.associate { type ->
-                type.key to rhythmsByType[type.key]?.customFrequencyDays?.toString().orEmpty()
+    // Initialize draft ONCE per personId so toggling rhythms never wipes unsaved edits.
+    var draftInitializedForId by remember { mutableStateOf<Int?>(null) }
+    var draft by remember { mutableStateOf<PersonDraftState?>(null) }
+
+    LaunchedEffect(person?.id, personRhythms.isNotEmpty()) {
+        val current = person ?: return@LaunchedEffect
+        if (draftInitializedForId != current.id) {
+            draft = current.toDraftState(
+                rhythmFrequencies = personRhythms.associate { it.contactTypeKey to (it.customFrequencyDays?.toString().orEmpty()) }
+            )
+            draftInitializedForId = current.id
+        } else if (draft != null) {
+            // Only populate frequencies for newly activated types without touching edited fields.
+            val currentMap = draft!!.rhythmFrequencyTextByType.toMutableMap()
+            var changed = false
+            personRhythms.forEach { rhythm ->
+                if (rhythm.contactTypeKey !in currentMap) {
+                    currentMap[rhythm.contactTypeKey] = rhythm.customFrequencyDays?.toString().orEmpty()
+                    changed = true
+                }
             }
-            editMemoryNotes = person.memoryNotes
-            editNextHint = person.nextConversationHint
-            editImportantLabel = person.importantDateLabel
-            editImportantDateMillis = person.importantDateMillis
+            if (changed) {
+                draft = draft!!.copy(rhythmFrequencyTextByType = currentMap)
+            }
         }
     }
 
@@ -104,463 +125,263 @@ fun PersonDetailScreen(
         viewModel.clearUiMessage()
     }
 
-    if (person == null) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Kişi bulunamadı")
+    if (person == null || draft == null) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = { CircleTopBar(title = "Kişi", onBack = onNavigateBack) },
+        ) { innerPadding ->
+            Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                CircleEmptyState(
+                    icon = Icons.Outlined.PersonOff,
+                    title = "Kişi bulunamadı",
+                    body = "Bu kayıt silinmiş olabilir.",
+                    actionLabel = "Geri dön",
+                    onAction = onNavigateBack,
+                )
+            }
         }
         return
     }
 
-    CircleScreenScaffold(
-        title = person.name,
-        onBack = onBack,
+    val currentDraft = draft!!
+    val wave = remember(waves, currentDraft.waveId) { waves.firstOrNull { it.id == currentDraft.waveId } }
+
+    fun saveAllChanges() {
+        val trimmedName = currentDraft.name.trim()
+        if (trimmedName.isBlank()) {
+            scope.launch { snackbarHostState.showSnackbar("Kişi adı boş olamaz.") }
+            return
+        }
+        val updatedPerson = person.copy(
+            name = trimmedName,
+            phoneNumber = currentDraft.phoneNumber.trim(),
+            waveId = currentDraft.waveId,
+            tags = currentDraft.tags.trim(),
+            notes = currentDraft.notes.trim(),
+            reminderEnabled = currentDraft.reminderEnabled,
+            preferredContactTypeKey = currentDraft.preferredContactTypeKey,
+            customFrequencyDays = currentDraft.customFrequencyText.toIntOrNull()?.takeIf { it > 0 },
+            memoryNotes = currentDraft.memoryNotes.trim(),
+            nextConversationHint = currentDraft.nextConversationHint.trim(),
+            importantDateLabel = currentDraft.importantDateLabel.trim(),
+            importantDateMillis = currentDraft.importantDateMillis,
+        )
+        val frequenciesByType = trackedTypeKeys.associateWith { key ->
+            currentDraft.rhythmFrequencyTextByType[key]?.toIntOrNull()?.takeIf { it > 0 }
+        }
+        viewModel.updatePersonRhythmSettings(updatedPerson, frequenciesByType)
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
-    ) { padding ->
+        topBar = {
+            CircleTopBar(
+                title = "Kişi detayı",
+                onBack = onNavigateBack,
+                actions = {
+                    Box {
+                        CircleIconAction(
+                            icon = Icons.Outlined.MoreVert,
+                            contentDescription = "Seçenekler",
+                            onClick = { showOverflowMenu = true },
+                        )
+                        DropdownMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Kişiyi sil", color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Outlined.DeleteOutline,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                    )
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    showDeletePersonDialog = true
+                                },
+                            )
+                        }
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            if (selectedTab != 3) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.imePadding(),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .padding(horizontal = CircleSpacing.md, vertical = CircleSpacing.sm),
+                        ) {
+                            CirclePrimaryButton(
+                                text = "Değişiklikleri kaydet",
+                                enabled = currentDraft.name.trim().isNotEmpty(),
+                                onClick = ::saveAllChanges,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = CircleSpacing.md),
-            contentPadding = PaddingValues(top = CircleSpacing.xs, bottom = CircleSpacing.xxl),
-            verticalArrangement = Arrangement.spacedBy(CircleSpacing.sm)
+                .padding(innerPadding)
+                .imePadding(),
+            contentPadding = PaddingValues(
+                start = CircleSpacing.md,
+                end = CircleSpacing.md,
+                top = CircleSpacing.xs,
+                bottom = CircleSpacing.lg,
+            ),
+            verticalArrangement = Arrangement.spacedBy(CircleSpacing.sm),
         ) {
-            item {
-                PersonHeroCard(
-                    name = person.name,
-                    phoneNumber = person.phoneNumber,
-                    groupName = waves.find { it.id == person.waveId }?.name ?: "Kişiye özel",
-                    lastInteractionDate = person.lastInteractionDate,
-                    contactTypeCount = selectedContactTypeKeys.size.coerceAtLeast(1),
+            item(key = "header") {
+                PersonSummaryHeader(
+                    person = person,
+                    wave = wave,
+                    activeRhythmCount = trackedTypeKeys.size,
                     onCall = {
-                        val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${person.phoneNumber}"))
-                        context.startActivity(intent)
+                        val safePhone = Uri.encode(person.phoneNumber)
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$safePhone")))
+                        }.onFailure {
+                            scope.launch { snackbarHostState.showSnackbar("Arama uygulaması açılamadı.") }
+                        }
                     },
                     onMessage = {
-                        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${person.phoneNumber}"))
-                        context.startActivity(intent)
+                        val safePhone = Uri.encode(person.phoneNumber)
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$safePhone")))
+                        }.onFailure {
+                            scope.launch { snackbarHostState.showSnackbar("Mesaj uygulaması açılamadı.") }
+                        }
                     },
-                    onEmail = {
-                        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))
-                        context.startActivity(intent)
-                    }
+                    onLogQuickTouch = { showQuickLogSheet = true },
                 )
             }
 
-            item {
-                PersonDetailTabs(selectedTab = selectedTab, onSelect = { selectedTab = it })
+            item(key = "tabs") {
+                CircleSegmentedTabs(
+                    tabs = listOf("Genel", "Ritim", "Hafıza", "Geçmiş"),
+                    selectedIndex = selectedTab,
+                    onSelect = { selectedTab = it },
+                )
             }
 
-            if (selectedTab == 0) {
-                item {
-                    CircleCard {
-                        Column(modifier = Modifier.padding(CircleSpacing.md), verticalArrangement = Arrangement.spacedBy(CircleSpacing.sm)) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("Kişi bilgileri", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Text(
-                                    "İsim, telefon ve grup bilgisini buradan düzenle.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            OutlinedTextField(
-                                value = editName,
-                                onValueChange = { editName = it },
-                                label = { Text("İsim") },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                shape = RoundedCornerShape(CircleRadius.control)
-                            )
-                            OutlinedTextField(
-                                value = editPhone,
-                                onValueChange = { editPhone = it },
-                                label = { Text("Telefon") },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                shape = RoundedCornerShape(CircleRadius.control)
-                            )
-                            ExposedDropdownMenuBox(
-                                expanded = waveExpanded,
-                                onExpandedChange = { waveExpanded = !waveExpanded }
-                            ) {
-                                val selectedWaveName = waves.find { it.id == editWaveId }?.name ?: "Grup yok"
-                                OutlinedTextField(
-                                    value = selectedWaveName,
-                                    onValueChange = {},
-                                    readOnly = true,
-                                    label = { Text("Grup") },
-                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = waveExpanded) },
-                                    modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true).fillMaxWidth(),
-                                    shape = RoundedCornerShape(CircleRadius.control)
-                                )
-                                ExposedDropdownMenu(
-                                    expanded = waveExpanded,
-                                    onDismissRequest = { waveExpanded = false }
-                                ) {
-                                    DropdownMenuItem(
-                                        text = { Text("Grup yok") },
-                                        onClick = {
-                                            editWaveId = null
-                                            waveExpanded = false
-                                        }
-                                    )
-                                    waves.forEach { wave ->
-                                        DropdownMenuItem(
-                                            text = { Text("${wave.name} (${wave.frequencyDays} gün)") },
-                                            onClick = {
-                                                editWaveId = wave.id
-                                                waveExpanded = false
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                            CirclePrimaryButton(
-                                text = "Kişiyi kaydet",
-                                enabled = editName.isNotBlank(),
-                                onClick = {
-                                    viewModel.updatePerson(
-                                        person.copy(
-                                            name = editName.trim(),
-                                            phoneNumber = editPhone,
-                                            waveId = editWaveId
-                                        )
-                                    )
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            OutlinedButton(
-                                onClick = { showDeletePersonDialog = true },
-                                modifier = Modifier.fillMaxWidth().height(48.dp),
-                                shape = RoundedCornerShape(CircleRadius.control),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                            ) {
-                                Icon(Icons.Default.Delete, contentDescription = null)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Kişiyi sil")
-                            }
-                        }
-                    }
+            item(key = "tab_content") {
+                when (selectedTab) {
+                    0 -> PersonGeneralTab(
+                        draft = currentDraft,
+                        waves = waves,
+                        onDraftChange = { draft = it },
+                    )
+                    1 -> PersonRhythmTab(
+                        draft = currentDraft,
+                        activeContactTypes = availableActiveTypes,
+                        trackedTypeKeys = trackedTypeKeys,
+                        onToggleTrackedType = { key, active ->
+                            viewModel.setPersonContactRhythmActive(person.id, key, active)
+                        },
+                        onDraftChange = { draft = it },
+                    )
+                    2 -> PersonMemoryTab(
+                        draft = currentDraft,
+                        onDraftChange = { draft = it },
+                    )
+                    else -> PersonHistorySection(
+                        logs = personLogs,
+                        contactTypes = allContactTypes.ifEmpty { availableActiveTypes },
+                        onEditLog = { editingLog = it },
+                        onDeleteLog = { deletingLog = it },
+                    )
                 }
             }
-
-            if (selectedTab == 1) {
-                item {
-                    CircleCard {
-                        Column(modifier = Modifier.padding(CircleSpacing.md), verticalArrangement = Arrangement.spacedBy(CircleSpacing.sm)) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("Hatırlatma ritmi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Text(
-                                    "Bu kişinin hangi temas türleriyle ve kaç günde bir hatırlatılacağını ayarla.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("Hatırlatmalar", fontWeight = FontWeight.Medium)
-                                    Text(
-                                        if (editReminderEnabled) "Hal hatır listesinde" else "Bu kişi için duraklatıldı",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Switch(
-                                    checked = editReminderEnabled,
-                                    onCheckedChange = { editReminderEnabled = it }
-                                )
-                            }
-                            ExposedDropdownMenuBox(
-                                expanded = typeExpanded,
-                                onExpandedChange = { typeExpanded = !typeExpanded }
-                            ) {
-                                val currentType = contactTypes.find { it.key == editPreferredContactTypeKey }
-                                    ?: activeContactTypes.firstOrNull()
-                                OutlinedTextField(
-                                    value = currentType?.label ?: "Arama",
-                                    onValueChange = {},
-                                    readOnly = true,
-                                    label = { Text("Birincil hızlı aksiyon") },
-                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeExpanded) },
-                                    modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true).fillMaxWidth(),
-                                    shape = RoundedCornerShape(CircleRadius.control)
-                                )
-                                ExposedDropdownMenu(
-                                    expanded = typeExpanded,
-                                    onDismissRequest = { typeExpanded = false }
-                                ) {
-                                    activeContactTypes.forEach { type ->
-                                        DropdownMenuItem(
-                                            text = { Text(type.label) },
-                                            onClick = {
-                                                editPreferredContactTypeKey = type.key
-                                                typeExpanded = false
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("Takip edilen türler", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    activeContactTypes.forEach { type ->
-                                        val selected = type.key in selectedContactTypeKeys
-                                        CircleChip(
-                                            selected = selected,
-                                            label = type.label,
-                                            onClick = {
-                                                viewModel.setPersonContactRhythmActive(person.id, type.key, !selected)
-                                            }
-                                        )
-                                    }
-                                }
-                                Text(
-                                    "Bir kişide birden fazla tür seçilirse her tür kendi son temasına ve kendi ritmine göre görünür.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Tür bazlı ritimler", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                                activeContactTypes
-                                    .filter { it.key in selectedContactTypeKeys }
-                                    .forEach { type ->
-                                        val fallbackDays = person.customFrequencyDays?.takeIf { it > 0 }
-                                            ?: waves.find { it.id == person.waveId }?.frequencyDays
-                                        OutlinedTextField(
-                                            value = editRhythmFrequencies[type.key].orEmpty(),
-                                            onValueChange = { value ->
-                                                editRhythmFrequencies = editRhythmFrequencies + (type.key to value.filter { char -> char.isDigit() })
-                                            },
-                                            label = { Text("${type.label} ritmi") },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            placeholder = {
-                                                Text(fallbackDays?.let { "Boşsa $it gün" } ?: "Örn. 7")
-                                            },
-                                            suffix = { Text("gün") },
-                                            singleLine = true,
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                            shape = RoundedCornerShape(CircleRadius.control)
-                                        )
-                                    }
-                                if (selectedContactTypeKeys.isEmpty()) {
-                                    Text(
-                                        "Ritim vermek için en az bir iletişim türünü takibe al.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                } else {
-                                    Text(
-                                        "Örn. Arama 7 gün, Buluşma 30 gün olabilir. Boş alanlar grup veya kişi varsayılanını kullanır.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            person.lastCallLogSyncDate?.let { syncDate ->
-                                val syncDateStr = SimpleDateFormat("d MMM yyyy HH:mm", Locale("tr", "TR")).format(Date(syncDate))
-                                Text(
-                                    "Son arama eşleşmesi: $syncDateStr",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            OutlinedTextField(
-                                value = editTags,
-                                onValueChange = { editTags = it },
-                                label = { Text("Etiketler") },
-                                modifier = Modifier.fillMaxWidth(),
-                                placeholder = { Text("Aile, okul, iş") },
-                                shape = RoundedCornerShape(CircleRadius.control)
-                            )
-                            CirclePrimaryButton(
-                                text = "Ritmi kaydet",
-                                onClick = {
-                                    val selectedKeys = selectedContactTypeKeys.ifEmpty {
-                                        setOf(editPreferredContactTypeKey.ifBlank { person.preferredContactTypeKey })
-                                    }
-                                    val preferredKey = editPreferredContactTypeKey
-                                        .ifBlank { person.preferredContactTypeKey }
-                                        .takeIf { it in selectedKeys }
-                                        ?: selectedKeys.first()
-                                    viewModel.updatePersonRhythmSettings(
-                                        person.copy(
-                                            reminderEnabled = editReminderEnabled,
-                                            preferredContactTypeKey = preferredKey,
-                                            tags = editTags
-                                        ),
-                                        selectedKeys.associateWith { key ->
-                                            editRhythmFrequencies[key]?.toIntOrNull()?.takeIf { days -> days > 0 }
-                                        }
-                                    )
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (selectedTab == 2) {
-                item {
-                    CircleCard {
-                        Column(modifier = Modifier.padding(CircleSpacing.md), verticalArrangement = Arrangement.spacedBy(CircleSpacing.sm)) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("Son temas hafızası", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Text(
-                                    "Bir sonraki konuşma için küçük ipuçları ve kalıcı notlar.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            OutlinedTextField(
-                                value = editNextHint,
-                                onValueChange = { editNextHint = it },
-                                label = { Text("Bir dahaki sefere sor") },
-                                modifier = Modifier.fillMaxWidth(),
-                                placeholder = { Text("Nasıl gidiyor, yeni iş nasıl?") },
-                                shape = RoundedCornerShape(CircleRadius.control)
-                            )
-                            OutlinedTextField(
-                                value = editNotes,
-                                onValueChange = { editNotes = it },
-                                label = { Text("Notlar") },
-                                modifier = Modifier.fillMaxWidth().height(120.dp),
-                                maxLines = 5,
-                                shape = RoundedCornerShape(CircleRadius.control)
-                            )
-                            OutlinedTextField(
-                                value = editMemoryNotes,
-                                onValueChange = { editMemoryNotes = it },
-                                label = { Text("Hafıza notu") },
-                                modifier = Modifier.fillMaxWidth().height(120.dp),
-                                maxLines = 5,
-                                placeholder = { Text("Sevdiği şeyler, hatırlanacak küçük detaylar") },
-                                shape = RoundedCornerShape(CircleRadius.control)
-                            )
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                OutlinedTextField(
-                                    value = editImportantLabel,
-                                    onValueChange = { editImportantLabel = it },
-                                    label = { Text("Önemli tarih") },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    placeholder = { Text("Doğum günü") },
-                                    shape = RoundedCornerShape(CircleRadius.control)
-                                )
-                                DatePickerField(
-                                    label = "Tarih",
-                                    selectedMillis = editImportantDateMillis,
-                                    onDateSelected = { editImportantDateMillis = it },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    placeholder = "Tarih seç",
-                                    clearLabel = "Tarihi temizle",
-                                    onClear = { editImportantDateMillis = null }
-                                )
-                            }
-                            CirclePrimaryButton(
-                                text = "Hafızayı kaydet",
-                                onClick = {
-                                    viewModel.updatePerson(
-                                        person.copy(
-                                            nextConversationHint = editNextHint,
-                                            notes = editNotes,
-                                            memoryNotes = editMemoryNotes,
-                                            importantDateLabel = editImportantLabel,
-                                            importantDateMillis = editImportantDateMillis
-                                        )
-                                    )
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (selectedTab == 3) {
-                item {
-                    Text("Temas geçmişi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = CircleSpacing.xs))
-                }
-
-                if (personInteractions.isEmpty()) {
-                    item {
-                        Text("Henüz temas kaydı yok.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-
-                items(personInteractions) { log ->
-                    val dateStr = SimpleDateFormat("d MMM yyyy HH:mm", Locale("tr", "TR")).format(Date(log.timestamp))
-                    CircleCard(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), border = null, elevation = 0.dp) {
-                        Row(
-                            modifier = Modifier.padding(CircleSpacing.md).fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(interactionTypeLabel(log.type, contactTypes), fontWeight = FontWeight.Bold)
-                                    Text(dateStr, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                if (log.note.isNotBlank()) {
-                                    Text(log.note, style = MaterialTheme.typography.bodyMedium)
-                                }
-                            }
-                            IconButton(onClick = { editingLog = log }) {
-                                Icon(Icons.Default.Edit, contentDescription = "Temas kaydını düzenle")
-                            }
-                            IconButton(onClick = { deletingLog = log }) {
-                                Icon(
-                                    Icons.Default.Delete,
-                                    contentDescription = "Temas kaydını sil",
-                                    tint = MaterialTheme.colorScheme.error
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        editingLog?.let { log ->
-            EditPersonLogSheet(
-                log = log,
-                contactTypes = contactTypes,
-                onDismiss = { editingLog = null },
-                onSave = { updated ->
-                    viewModel.updateInteractionLog(updated)
-                    editingLog = null
-                }
-            )
-        }
-
-        deletingLog?.let { log ->
-            CircleDestructiveDialog(
-                title = "Temas kaydı silinsin mi?",
-                body = "Bu kayıt geçmişten kaldırılır ve son temas tarihi yeniden hesaplanır.",
-                confirmLabel = "Sil",
-                onDismiss = { deletingLog = null },
-                onConfirm = {
-                    viewModel.deleteInteractionLog(log.id)
-                    deletingLog = null
-                }
-            )
-        }
-
-        if (showDeletePersonDialog) {
-            CircleDestructiveDialog(
-                title = "${person.name} silinsin mi?",
-                body = "Kişi ve bu kişiye ait tüm temas geçmişi kalıcı olarak kaldırılır.",
-                confirmLabel = "Sil",
-                onDismiss = { showDeletePersonDialog = false },
-                onConfirm = {
-                    viewModel.deletePerson(person.id)
-                    showDeletePersonDialog = false
-                    onDeleted()
-                }
-            )
         }
     }
+
+    if (showQuickLogSheet) {
+        PersonLogEditorSheet(
+            title = "Temas ekle",
+            initialTypeKey = currentDraft.preferredContactTypeKey,
+            initialTimestamp = System.currentTimeMillis(),
+            initialNote = "",
+            contactTypes = availableActiveTypes,
+            onDismiss = { showQuickLogSheet = false },
+            onConfirm = { typeKey, timestamp, note ->
+                viewModel.logInteraction(person.id, typeKey, note, timestamp)
+                showQuickLogSheet = false
+            },
+        )
+    }
+
+    editingLog?.let { log ->
+        PersonLogEditorSheet(
+            title = "Temas kaydını düzenle",
+            initialTypeKey = log.type,
+            initialTimestamp = log.timestamp,
+            initialNote = log.note,
+            contactTypes = availableActiveTypes,
+            onDismiss = { editingLog = null },
+            onConfirm = { typeKey, timestamp, note ->
+                viewModel.updateInteractionLog(log.copy(type = typeKey, timestamp = timestamp, note = note))
+                editingLog = null
+            },
+        )
+    }
+
+    deletingLog?.let { log ->
+        CircleDestructiveDialog(
+            title = "Temas kaydı silinsin mi?",
+            body = "Bu temas kaydı kalıcı olarak kaldırılır ve son temas tarihi güncellenir.",
+            confirmLabel = "Sil",
+            onConfirm = {
+                viewModel.deleteInteractionLog(log.id)
+                deletingLog = null
+            },
+            onDismiss = { deletingLog = null },
+        )
+    }
+
+    if (showDeletePersonDialog) {
+        CircleDestructiveDialog(
+            title = "${person.name} silinsin mi?",
+            body = "Kişi, ritim ayarları ve tüm temas geçmişi cihazdan kalıcı olarak silinir.",
+            confirmLabel = "Kişiyi sil",
+            onConfirm = {
+                showDeletePersonDialog = false
+                viewModel.deletePerson(person.id)
+                onNavigateBack()
+            },
+            onDismiss = { showDeletePersonDialog = false },
+        )
+    }
 }
+
+private fun Person.toDraftState(rhythmFrequencies: Map<String, String>): PersonDraftState = PersonDraftState(
+    name = name,
+    phoneNumber = phoneNumber,
+    waveId = waveId,
+    tags = tags,
+    notes = notes,
+    reminderEnabled = reminderEnabled,
+    preferredContactTypeKey = preferredContactTypeKey,
+    customFrequencyText = customFrequencyDays?.toString().orEmpty(),
+    rhythmFrequencyTextByType = rhythmFrequencies,
+    memoryNotes = memoryNotes,
+    nextConversationHint = nextConversationHint,
+    importantDateLabel = importantDateLabel,
+    importantDateMillis = importantDateMillis,
+)

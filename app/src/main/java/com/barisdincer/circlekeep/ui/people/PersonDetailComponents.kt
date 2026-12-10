@@ -1,273 +1,309 @@
 package com.barisdincer.circlekeep.ui.people
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Sms
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.barisdincer.circlekeep.data.ContactType
+import com.barisdincer.circlekeep.data.ContactTypeLabelResolver
 import com.barisdincer.circlekeep.data.DefaultContactTypes
 import com.barisdincer.circlekeep.data.InteractionLog
+import com.barisdincer.circlekeep.data.Person
+import com.barisdincer.circlekeep.data.Wave
 import com.barisdincer.circlekeep.ui.components.DatePickerField
 import com.barisdincer.circlekeep.ui.design.CircleAvatar
 import com.barisdincer.circlekeep.ui.design.CircleCard
+import com.barisdincer.circlekeep.ui.design.CircleChip
+import com.barisdincer.circlekeep.ui.design.CircleEmptyState
+import com.barisdincer.circlekeep.ui.design.CircleOutlinedButton
 import com.barisdincer.circlekeep.ui.design.CirclePrimaryButton
 import com.barisdincer.circlekeep.ui.design.CircleRadius
 import com.barisdincer.circlekeep.ui.design.CircleSpacing
 import com.barisdincer.circlekeep.ui.design.CircleStatusPill
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.barisdincer.circlekeep.ui.design.CircleSubtleCard
+import com.barisdincer.circlekeep.ui.design.CircleTonalButton
+import com.barisdincer.circlekeep.ui.design.contactTypeIcon
+import com.barisdincer.circlekeep.ui.design.formatShortDate
 
 @Composable
-internal fun PersonDetailTabs(selectedTab: Int, onSelect: (Int) -> Unit) {
-    val tabs = listOf("Genel", "Ritim", "Hafıza", "Geçmiş")
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(CircleRadius.control),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        TabRow(
-            selectedTabIndex = selectedTab,
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.primary
-        ) {
-            tabs.forEachIndexed { index, label ->
-                Tab(
-                    selected = selectedTab == index,
-                    onClick = { onSelect(index) },
-                    text = { Text(label, maxLines = 1, style = MaterialTheme.typography.labelLarge) }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun PersonHeroCard(
-    name: String,
-    phoneNumber: String,
-    groupName: String,
-    lastInteractionDate: Long,
-    contactTypeCount: Int,
+internal fun PersonSummaryHeader(
+    person: Person,
+    wave: Wave?,
+    activeRhythmCount: Int,
     onCall: () -> Unit,
     onMessage: () -> Unit,
-    onEmail: () -> Unit
+    onLogQuickTouch: () -> Unit,
 ) {
+    val hasPhone = person.phoneNumber.isNotBlank()
     CircleCard {
-        Column(modifier = Modifier.padding(CircleSpacing.md), verticalArrangement = Arrangement.spacedBy(CircleSpacing.sm)) {
+        Column(
+            modifier = Modifier.padding(CircleSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(CircleSpacing.sm),
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(CircleSpacing.sm),
             ) {
-                CircleAvatar(name = name, size = 60.dp)
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                CircleAvatar(name = person.name, size = 54.dp)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     Text(
-                        phoneNumber.ifBlank { "Telefon eklenmemiş" },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = person.name,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        CircleStatusPill(
-                            label = groupName,
-                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    if (hasPhone) {
+                        Text(
+                            text = person.phoneNumber,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(CircleSpacing.xs)) {
                         CircleStatusPill(
-                            label = "$contactTypeCount tür",
+                            label = wave?.name ?: "Grup yok",
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
-                    }
-                }
-            }
-
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(CircleRadius.control),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        "Son temas",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        formatPersonDate(lastInteractionDate),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HeroActionButton(Icons.Default.Call, "Ara", onCall, Modifier.weight(1f))
-                HeroActionButton(Icons.Default.Sms, "Mesaj", onMessage, Modifier.weight(1f))
-                HeroActionButton(Icons.Default.Email, "E-posta", onEmail, Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-@Composable
-private fun HeroActionButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    FilledTonalButton(
-        onClick = onClick,
-        modifier = modifier.height(44.dp),
-        shape = RoundedCornerShape(CircleRadius.control),
-        contentPadding = PaddingValues(horizontal = 6.dp),
-        colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        ),
-    ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(label, maxLines = 1, style = MaterialTheme.typography.labelMedium)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun EditPersonLogSheet(
-    log: InteractionLog,
-    contactTypes: List<ContactType>,
-    onDismiss: () -> Unit,
-    onSave: (InteractionLog) -> Unit
-) {
-    val typeOptions = contactTypes.ifEmpty { DefaultContactTypes.all }
-    var selectedTypeKey by remember(log.id, typeOptions) { mutableStateOf(log.type) }
-    var timestamp by remember(log.id) { mutableStateOf(log.timestamp) }
-    var note by remember(log.id) { mutableStateOf(log.note) }
-    var typeExpanded by remember { mutableStateOf(false) }
-    val selectedType = typeOptions.find { it.key == selectedTypeKey }
-        ?: DefaultContactTypes.all.first { it.key == DefaultContactTypes.CALL }
-
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 620.dp)
-                .verticalScroll(rememberScrollState())
-                .imePadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text("Temas kaydını düzenle", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-
-            ExposedDropdownMenuBox(expanded = typeExpanded, onExpandedChange = { typeExpanded = !typeExpanded }) {
-                OutlinedTextField(
-                    value = selectedType.label,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("İletişim türü") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeExpanded) },
-                    modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true).fillMaxWidth(),
-                    shape = RoundedCornerShape(CircleRadius.control)
-                )
-                ExposedDropdownMenu(expanded = typeExpanded, onDismissRequest = { typeExpanded = false }) {
-                    typeOptions.forEach { type ->
-                        DropdownMenuItem(
-                            text = { Text(type.label) },
-                            onClick = {
-                                selectedTypeKey = type.key
-                                typeExpanded = false
-                            }
+                        CircleStatusPill(
+                            label = "$activeRhythmCount aktif ritim",
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                     }
                 }
             }
 
-            DatePickerField(
-                label = "Tarih",
-                selectedMillis = timestamp,
-                onDateSelected = { timestamp = it }
-            )
-
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it },
-                label = { Text("Not") },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 3,
-                shape = RoundedCornerShape(CircleRadius.control)
-            )
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss) {
-                    Text("Vazgeç")
+            CircleSubtleCard {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = CircleSpacing.sm, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Son temas",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = formatShortDate(person.lastInteractionDate),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
-                Spacer(modifier = Modifier.width(8.dp))
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(CircleSpacing.xs),
+            ) {
+                if (hasPhone) {
+                    CircleTonalButton(
+                        text = "Ara",
+                        icon = Icons.Outlined.Call,
+                        onClick = onCall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    CircleTonalButton(
+                        text = "Mesaj",
+                        icon = Icons.Outlined.ChatBubbleOutline,
+                        onClick = onMessage,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 CirclePrimaryButton(
-                    text = "Kaydet",
-                    onClick = { onSave(log.copy(type = selectedTypeKey, timestamp = timestamp, note = note)) },
+                    text = "Temas ekle",
+                    onClick = onLogQuickTouch,
+                    modifier = Modifier.weight(1f),
                 )
             }
-            Spacer(modifier = Modifier.height(10.dp))
         }
     }
 }
 
-internal fun interactionTypeLabel(type: String, contactTypes: List<ContactType>): String {
-    return contactTypes.find { it.key == type }?.label ?: when (type) {
-        DefaultContactTypes.CALL -> "Arama"
-        DefaultContactTypes.MESSAGE -> "Mesaj"
-        DefaultContactTypes.MEETING -> "Buluşma"
-        else -> type
+@Composable
+internal fun PersonHistorySection(
+    logs: List<InteractionLog>,
+    contactTypes: List<ContactType>,
+    onEditLog: (InteractionLog) -> Unit,
+    onDeleteLog: (InteractionLog) -> Unit,
+) {
+    if (logs.isEmpty()) {
+        CircleEmptyState(
+            icon = Icons.Outlined.History,
+            title = "Henüz temas kaydı yok",
+            body = "Bu kişiyle yaptığın görüşme, mesaj veya buluşmalar burada listelenir.",
+        )
+        return
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(CircleSpacing.xs)) {
+        logs.forEach { log ->
+            val typeLabel = ContactTypeLabelResolver.labelFor(log.type, contactTypes)
+            CircleCard {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = CircleSpacing.md, vertical = CircleSpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(CircleSpacing.sm),
+                ) {
+                    Icon(
+                        imageVector = contactTypeIcon(log.type),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = "$typeLabel · ${formatShortDate(log.timestamp)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        if (log.note.isNotBlank()) {
+                            Text(
+                                text = log.note,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    IconButton(onClick = { onEditLog(log) }, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = "Düzenle",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    IconButton(onClick = { onDeleteLog(log) }, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = "Sil",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
-private fun formatPersonDate(timestamp: Long): String {
-    return SimpleDateFormat("d MMM yyyy", Locale("tr", "TR")).format(Date(timestamp))
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+internal fun PersonLogEditorSheet(
+    title: String,
+    initialTypeKey: String,
+    initialTimestamp: Long,
+    initialNote: String,
+    contactTypes: List<ContactType>,
+    onDismiss: () -> Unit,
+    onConfirm: (typeKey: String, timestamp: Long, note: String) -> Unit,
+) {
+    val availableTypes = remember(contactTypes) { contactTypes.ifEmpty { DefaultContactTypes.all } }
+    var typeKey by remember { mutableStateOf(initialTypeKey) }
+    var timestamp by remember { mutableLongStateOf(initialTimestamp) }
+    var note by remember { mutableStateOf(initialNote) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = CircleRadius.sheet, topEnd = CircleRadius.sheet),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .navigationBarsPadding()
+                .padding(horizontal = CircleSpacing.md, vertical = CircleSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(CircleSpacing.md),
+        ) {
+            Text(text = title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(CircleSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(CircleSpacing.xs),
+            ) {
+                availableTypes.forEach { type ->
+                    CircleChip(
+                        label = type.label,
+                        selected = typeKey == type.key,
+                        leadingIcon = contactTypeIcon(type.key),
+                        onClick = { typeKey = type.key },
+                    )
+                }
+            }
+            DatePickerField(
+                label = "Tarih",
+                selectedMillis = timestamp,
+                onDateSelected = { timestamp = it },
+            )
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                label = { Text("Not (opsiyonel)") },
+                minLines = 2,
+                maxLines = 4,
+                shape = RoundedCornerShape(CircleRadius.control),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(CircleSpacing.xs),
+            ) {
+                CircleOutlinedButton(text = "Vazgeç", onClick = onDismiss, modifier = Modifier.weight(1f))
+                CirclePrimaryButton(
+                    text = "Kaydet",
+                    onClick = { onConfirm(typeKey, timestamp, note.trim()) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
 }

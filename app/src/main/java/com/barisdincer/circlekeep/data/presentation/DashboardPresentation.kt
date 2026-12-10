@@ -2,7 +2,8 @@ package com.barisdincer.circlekeep.data.presentation
 
 import com.barisdincer.circlekeep.data.ContactReminderCalculator
 import com.barisdincer.circlekeep.data.ContactType
-import com.barisdincer.circlekeep.data.DefaultContactTypes
+import com.barisdincer.circlekeep.data.ContactTypeLabelResolver
+import com.barisdincer.circlekeep.data.DueContact
 import com.barisdincer.circlekeep.data.InteractionLog
 import com.barisdincer.circlekeep.data.Person
 import com.barisdincer.circlekeep.data.PersonContactRhythm
@@ -13,9 +14,12 @@ data class DashboardPresentation(
     val todayCount: Int = 0,
     val upcomingCount: Int = 0,
     val snoozedCount: Int = 0,
+    val totalPeopleCount: Int = 0,
     val recentInteractionCount: Int = 0,
     val focusContacts: List<DashboardContactItem> = emptyList(),
-    val nextContact: DashboardContactItem? = null
+    val upcomingContacts: List<DashboardContactItem> = emptyList(),
+    val snoozedContacts: List<DashboardContactItem> = emptyList(),
+    val nextContact: DashboardContactItem? = null,
 ) {
     val waitingCount: Int = overdueCount + todayCount
     val isCalm: Boolean = waitingCount == 0
@@ -24,13 +28,18 @@ data class DashboardPresentation(
 data class DashboardContactItem(
     val personId: Int,
     val personName: String,
+    val phoneNumber: String = "",
+    val nextConversationHint: String = "",
+    val waveId: Int? = null,
     val waveName: String?,
     val contactTypeKey: String,
     val contactTypeLabel: String,
     val effectiveFrequencyDays: Int,
+    val lastInteractionDate: Long = 0L,
     val daysSinceLastInteraction: Long,
     val daysOverdue: Long,
-    val snoozedUntilDate: Long? = null
+    val isDue: Boolean = false,
+    val snoozedUntilDate: Long? = null,
 )
 
 fun buildDashboardPresentation(
@@ -39,72 +48,75 @@ fun buildDashboardPresentation(
     rhythms: List<PersonContactRhythm>,
     contactTypes: List<ContactType>,
     interactions: List<InteractionLog>,
-    currentTimeMillis: Long = System.currentTimeMillis()
+    currentTimeMillis: Long = System.currentTimeMillis(),
+    utcOffsetMillis: Long = 0L,
 ): DashboardPresentation {
+    val activeKeys = contactTypes
+        .takeIf { it.isNotEmpty() }
+        ?.filter { it.isActive }
+        ?.map { it.key }
+        ?.toSet()
+
     val due = ContactReminderCalculator.dueContacts(
         people = people,
         waves = waves,
         rhythms = rhythms,
-        currentTimeMillis = currentTimeMillis
+        activeContactTypeKeys = activeKeys,
+        currentTimeMillis = currentTimeMillis,
+        utcOffsetMillis = utcOffsetMillis,
     )
-    val upcoming = ContactReminderCalculator.nextContacts(
+    val allUpcoming = ContactReminderCalculator.nextContacts(
         people = people,
         waves = waves,
         rhythms = rhythms,
+        activeContactTypeKeys = activeKeys,
         currentTimeMillis = currentTimeMillis,
-        limit = 10
+        utcOffsetMillis = utcOffsetMillis,
+        limit = Int.MAX_VALUE,
     )
     val snoozed = ContactReminderCalculator.snoozedContacts(
         people = people,
         waves = waves,
         rhythms = rhythms,
-        currentTimeMillis = currentTimeMillis
+        activeContactTypeKeys = activeKeys,
+        currentTimeMillis = currentTimeMillis,
+        utcOffsetMillis = utcOffsetMillis,
     )
 
-    val focus = due
-        .sortedWith(compareByDescending<com.barisdincer.circlekeep.data.DueContact> { it.daysOverdue }
-            .thenBy { it.lastInteractionDate }
-            .thenBy { it.person.name })
-        .map { dueContact ->
-            DashboardContactItem(
-                personId = dueContact.person.id,
-                personName = dueContact.person.name,
-                waveName = dueContact.wave?.name,
-                contactTypeKey = dueContact.contactTypeKey,
-                contactTypeLabel = labelFor(dueContact.contactTypeKey, contactTypes),
-                effectiveFrequencyDays = dueContact.effectiveFrequencyDays,
-                daysSinceLastInteraction = dueContact.daysSinceLastInteraction,
-                daysOverdue = dueContact.daysOverdue
-            )
-        }
+    val focusItems = due.map { it.toDashboardItem(contactTypes, isDue = true) }
+    val upcomingItems = allUpcoming.take(10).map { it.toDashboardItem(contactTypes, isDue = false) }
+    val snoozedItems = snoozed.map { it.toDashboardItem(contactTypes, isDue = false) }
 
     return DashboardPresentation(
         overdueCount = due.count { it.daysOverdue > 0 },
         todayCount = due.count { it.daysOverdue == 0L },
-        upcomingCount = upcoming.size,
+        upcomingCount = allUpcoming.size,
         snoozedCount = snoozed.size,
+        totalPeopleCount = people.size,
         recentInteractionCount = interactions.size,
-        focusContacts = focus,
-        nextContact = upcoming.firstOrNull()?.let { dueContact ->
-            DashboardContactItem(
-                personId = dueContact.person.id,
-                personName = dueContact.person.name,
-                waveName = dueContact.wave?.name,
-                contactTypeKey = dueContact.contactTypeKey,
-                contactTypeLabel = labelFor(dueContact.contactTypeKey, contactTypes),
-                effectiveFrequencyDays = dueContact.effectiveFrequencyDays,
-                daysSinceLastInteraction = dueContact.daysSinceLastInteraction,
-                daysOverdue = dueContact.daysOverdue
-            )
-        }
+        focusContacts = focusItems,
+        upcomingContacts = upcomingItems,
+        snoozedContacts = snoozedItems,
+        nextContact = upcomingItems.firstOrNull(),
     )
 }
 
-private fun labelFor(key: String, contactTypes: List<ContactType>): String {
-    return contactTypes.find { it.key == key }?.label ?: when (key) {
-        DefaultContactTypes.CALL -> "Arama"
-        DefaultContactTypes.MESSAGE -> "Mesaj"
-        DefaultContactTypes.MEETING -> "Buluşma"
-        else -> key
-    }
-}
+private fun DueContact.toDashboardItem(
+    contactTypes: List<ContactType>,
+    isDue: Boolean,
+): DashboardContactItem = DashboardContactItem(
+    personId = person.id,
+    personName = person.name,
+    phoneNumber = person.phoneNumber,
+    nextConversationHint = person.nextConversationHint,
+    waveId = wave?.id,
+    waveName = wave?.name,
+    contactTypeKey = contactTypeKey,
+    contactTypeLabel = ContactTypeLabelResolver.labelFor(contactTypeKey, contactTypes),
+    effectiveFrequencyDays = effectiveFrequencyDays,
+    lastInteractionDate = lastInteractionDate,
+    daysSinceLastInteraction = daysSinceLastInteraction,
+    daysOverdue = daysOverdue,
+    isDue = isDue,
+    snoozedUntilDate = snoozedUntilDate,
+)

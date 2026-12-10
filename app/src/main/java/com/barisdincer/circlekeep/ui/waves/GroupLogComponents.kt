@@ -2,39 +2,29 @@ package com.barisdincer.circlekeep.ui.waves
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,229 +33,198 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.barisdincer.circlekeep.data.ContactType
-import com.barisdincer.circlekeep.data.DefaultContactTypes
 import com.barisdincer.circlekeep.data.Person
+import com.barisdincer.circlekeep.data.containsTurkishIgnoreCase
+import com.barisdincer.circlekeep.data.presentation.InteractionLogEvent
 import com.barisdincer.circlekeep.data.sortedByTurkish
-import com.barisdincer.circlekeep.ui.components.InteractionEventGroup
-import com.barisdincer.circlekeep.ui.components.DatePickerField
+import com.barisdincer.circlekeep.ui.design.CircleAvatar
 import com.barisdincer.circlekeep.ui.design.CircleCard
-import com.barisdincer.circlekeep.ui.design.CircleChip
+import com.barisdincer.circlekeep.ui.design.CircleEmptyState
+import com.barisdincer.circlekeep.ui.design.CircleOutlinedButton
 import com.barisdincer.circlekeep.ui.design.CirclePrimaryButton
 import com.barisdincer.circlekeep.ui.design.CircleRadius
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.barisdincer.circlekeep.ui.design.CircleSearchField
+import com.barisdincer.circlekeep.ui.design.CircleSpacing
+import com.barisdincer.circlekeep.ui.design.CircleSubtleCard
+import com.barisdincer.circlekeep.ui.design.contactTypeIcon
+import com.barisdincer.circlekeep.ui.design.formatShortDate
 
 @Composable
 internal fun GroupEventCard(
-    group: InteractionEventGroup,
-    people: List<Person>,
-    contactTypes: List<ContactType>,
+    event: InteractionLogEvent,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
 ) {
-    val participantNames = group.personIds
-        .mapNotNull { id -> people.find { it.id == id }?.name }
-        .joinToString(", ")
-        .ifBlank { "Silinmiş kişiler" }
-
-    CircleCard(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f), border = null, elevation = 0.dp) {
+    CircleCard {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    "${interactionTypeLabel(group.type, contactTypes)} · ${formatShortDate(group.timestamp)} · ${group.participantCount} kişi",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    participantNames,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    group.note.ifBlank { "Not eklenmemiş." },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (group.note.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
-                )
-            }
-            IconButton(onClick = onEdit) {
-                Icon(Icons.Default.Edit, contentDescription = "Etkinliği düzenle")
-            }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Delete, contentDescription = "Etkinliği sil", tint = MaterialTheme.colorScheme.error)
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-internal fun EditGroupEventSheet(
-    group: InteractionEventGroup,
-    people: List<Person>,
-    contactTypes: List<ContactType>,
-    onDismiss: () -> Unit,
-    onSave: (List<Int>, String, String, Long) -> Unit
-) {
-    val typeOptions = contactTypes.ifEmpty { DefaultContactTypes.all }
-    var selectedTypeKey by remember(group.ids, typeOptions) { mutableStateOf(group.type) }
-    var timestamp by remember(group.ids) { mutableStateOf(group.timestamp) }
-    var note by remember(group.ids) { mutableStateOf(group.note) }
-    var selectedPersonIds by remember(group.ids) { mutableStateOf(group.personIds.toSet()) }
-    var typeExpanded by remember { mutableStateOf(false) }
-    val selectedType = typeOptions.find { it.key == selectedTypeKey }
-        ?: DefaultContactTypes.all.first { it.key == DefaultContactTypes.CALL }
-    val selectablePeople = remember(people) { people.sortedByTurkish { it.name } }
-
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
-        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 620.dp)
-                .verticalScroll(rememberScrollState())
-                .imePadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = CircleSpacing.md, vertical = CircleSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(CircleSpacing.sm),
         ) {
-            Text("Etkinliği düzenle", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(
-                "Katılımcılar, tarih, tür ve not birlikte güncellenir.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            Icon(
+                imageVector = contactTypeIcon(event.type),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
             )
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 Text(
-                    "${selectedPersonIds.size} kişi seçili",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
+                    text = "${event.typeLabel} · ${formatShortDate(event.timestamp)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    selectablePeople.forEach { person ->
-                        val selected = person.id in selectedPersonIds
-                        CircleChip(
-                            selected = selected,
-                            label = person.name,
-                            onClick = {
-                                selectedPersonIds = if (selected) {
-                                    selectedPersonIds - person.id
-                                } else {
-                                    selectedPersonIds + person.id
-                                }
-                            },
-                        )
-                    }
+                val participantsSummary = if (event.participantNames.size <= 3) {
+                    event.participantNames.joinToString(", ")
+                } else {
+                    "${event.participantNames.take(3).joinToString(", ")} +${event.participantNames.size - 3}"
+                }
+                if (participantsSummary.isNotBlank()) {
+                    Text(
+                        text = participantsSummary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (event.note.isNotBlank()) {
+                    Text(
+                        text = event.note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
-
-            ExposedDropdownMenuBox(expanded = typeExpanded, onExpandedChange = { typeExpanded = !typeExpanded }) {
-                OutlinedTextField(
-                    value = selectedType.label,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("İletişim türü") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeExpanded) },
-                    modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true).fillMaxWidth(),
-                    shape = RoundedCornerShape(CircleRadius.control)
-                )
-                ExposedDropdownMenu(expanded = typeExpanded, onDismissRequest = { typeExpanded = false }) {
-                    typeOptions.forEach { type ->
-                        DropdownMenuItem(
-                            text = { Text(type.label) },
-                            onClick = {
-                                selectedTypeKey = type.key
-                                typeExpanded = false
-                            }
-                        )
-                    }
-                }
-            }
-
-            DatePickerField(
-                label = "Tarih",
-                selectedMillis = timestamp,
-                onDateSelected = { timestamp = it }
-            )
-
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it },
-                label = { Text("Not") },
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 3,
-                shape = RoundedCornerShape(CircleRadius.control)
-            )
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss) {
-                    Text("Vazgeç")
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                CirclePrimaryButton(
-                    text = "Kaydet",
-                    enabled = selectedPersonIds.isNotEmpty(),
-                    onClick = {
-                        onSave(selectedPersonIds.toList(), selectedTypeKey, note, timestamp)
-                    },
+            IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    imageVector = Icons.Outlined.Edit,
+                    contentDescription = "Düzenle",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
                 )
             }
-            Spacer(modifier = Modifier.height(10.dp))
+            IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    imageVector = Icons.Outlined.DeleteOutline,
+                    contentDescription = "Sil",
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DeleteGroupEventSheet(
-    group: InteractionEventGroup,
+internal fun AddExistingMembersSheet(
+    availablePeople: List<Person>,
     onDismiss: () -> Unit,
-    onDelete: () -> Unit
+    onAddSelected: (List<Int>) -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedIds by remember { mutableStateOf<Set<Int>>(emptySet()) }
+
+    val filteredPeople = remember(availablePeople, searchQuery) {
+        availablePeople
+            .filter { it.name.containsTurkishIgnoreCase(searchQuery) || it.phoneNumber.containsTurkishIgnoreCase(searchQuery) }
+            .sortedByTurkish { it.name }
+    }
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = CircleRadius.sheet, topEnd = CircleRadius.sheet),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .navigationBarsPadding()
+                .padding(horizontal = CircleSpacing.md, vertical = CircleSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(CircleSpacing.sm),
         ) {
-            Text("Etkinlik silinsin mi?", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(
-                "${formatShortDate(group.timestamp)} tarihli ${group.participantCount} kişilik etkinlik silinir; ilgili kişi ritimleri yeniden hesaplanır.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                text = "Mevcut kişileri ekle",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
             )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss) {
-                    Text("Vazgeç")
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                OutlinedButton(
-                    onClick = onDelete,
-                    shape = RoundedCornerShape(CircleRadius.control),
-                    modifier = Modifier.height(48.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+
+            if (availablePeople.isEmpty()) {
+                CircleEmptyState(
+                    icon = Icons.Outlined.PersonAdd,
+                    title = "Eklenecek kişi yok",
+                    body = "Tüm kişiler zaten bu grupta yer alıyor.",
+                )
+            } else {
+                CircleSearchField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = "Kişi ara...",
+                )
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 300.dp),
+                    verticalArrangement = Arrangement.spacedBy(CircleSpacing.xs),
                 ) {
-                    Text("Sil", color = MaterialTheme.colorScheme.error)
+                    items(filteredPeople, key = { it.id }) { person ->
+                        val isSelected = person.id in selectedIds
+                        CircleSubtleCard(
+                            onClick = {
+                                selectedIds = if (isSelected) selectedIds - person.id else selectedIds + person.id
+                            },
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = CircleSpacing.sm, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(CircleSpacing.sm),
+                            ) {
+                                CircleAvatar(name = person.name, size = 36.dp)
+                                Text(
+                                    text = person.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Icon(
+                                    imageVector = if (isSelected) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                                    contentDescription = null,
+                                    tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                )
+                            }
+                        }
+                    }
                 }
             }
-            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(CircleSpacing.xs),
+            ) {
+                CircleOutlinedButton(text = "Vazgeç", onClick = onDismiss, modifier = Modifier.weight(1f))
+                CirclePrimaryButton(
+                    text = if (selectedIds.isEmpty()) "Ekle" else "Ekle (${selectedIds.size})",
+                    enabled = selectedIds.isNotEmpty(),
+                    onClick = { onAddSelected(selectedIds.toList()) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
-}
-
-internal fun interactionTypeLabel(type: String, contactTypes: List<ContactType>): String {
-    return contactTypes.find { it.key == type }?.label ?: when (type) {
-        DefaultContactTypes.CALL -> "Arama"
-        DefaultContactTypes.MESSAGE -> "Mesaj"
-        DefaultContactTypes.MEETING -> "Buluşma"
-        else -> type
-    }
-}
-
-internal fun formatShortDate(timestamp: Long): String {
-    return SimpleDateFormat("d MMM yyyy", Locale("tr", "TR")).format(Date(timestamp))
 }

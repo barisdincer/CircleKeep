@@ -1,155 +1,232 @@
 package com.barisdincer.circlekeep.ui.reports
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.barisdincer.circlekeep.data.presentation.ReportMetricRow
+import com.barisdincer.circlekeep.data.presentation.ReportsSummary
 import com.barisdincer.circlekeep.ui.NetworkViewModel
 import com.barisdincer.circlekeep.ui.design.CircleCard
-import com.barisdincer.circlekeep.ui.design.CircleHeroCard
-import com.barisdincer.circlekeep.ui.design.CircleProgressBar
-import com.barisdincer.circlekeep.ui.design.CircleScreenScaffold
-import com.barisdincer.circlekeep.ui.design.CircleSegmentedBar
+import com.barisdincer.circlekeep.ui.design.CircleDistributionRow
+import com.barisdincer.circlekeep.ui.design.CircleEmptyState
+import com.barisdincer.circlekeep.ui.design.CircleIconAction
+import com.barisdincer.circlekeep.ui.design.CircleMetricStrip
+import com.barisdincer.circlekeep.ui.design.CircleRadius
 import com.barisdincer.circlekeep.ui.design.CircleSpacing
-import com.barisdincer.circlekeep.ui.design.CircleStatChip
+import com.barisdincer.circlekeep.ui.design.CircleTopBar
+import com.barisdincer.circlekeep.ui.design.MetricStripItem
+import com.barisdincer.circlekeep.ui.theme.CircleTheme
 
 @Composable
-fun ReportsScreen(viewModel: NetworkViewModel) {
+fun ReportsScreen(
+    viewModel: NetworkViewModel,
+    onQuickSearch: (() -> Unit)?,
+    onOpenPeople: () -> Unit,
+    onOpenGroup: (Int) -> Unit,
+    onOpenLogs: () -> Unit,
+) {
     val summary by viewModel.reportsSummary.collectAsState()
 
-    CircleScreenScaffold(
-        title = "Özet",
-        subtitle = "İlişki ritminin genel sağlığı",
-    ) { padding ->
-        Column(
+    ReportsScreenContent(
+        summary = summary,
+        onQuickSearch = onQuickSearch,
+        onOpenPeople = onOpenPeople,
+        onOpenGroup = onOpenGroup,
+        onOpenLogs = onOpenLogs,
+    )
+}
+
+@Composable
+internal fun ReportsScreenContent(
+    summary: ReportsSummary,
+    onQuickSearch: (() -> Unit)?,
+    onOpenPeople: () -> Unit,
+    onOpenGroup: (Int) -> Unit,
+    onOpenLogs: () -> Unit,
+) {
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            CircleTopBar(
+                title = "Özet",
+                subtitle = "Son 30 gün ve ritim dağılımı",
+                actions = {
+                    if (onQuickSearch != null) {
+                        CircleIconAction(
+                            icon = Icons.Outlined.Search,
+                            contentDescription = "Hızlı ara",
+                            onClick = onQuickSearch,
+                        )
+                    }
+                    CircleIconAction(
+                        icon = Icons.Outlined.History,
+                        contentDescription = "Temas geçmişi",
+                        onClick = onOpenLogs,
+                    )
+                },
+            )
+        },
+    ) { innerPadding ->
+        if (summary.peopleCount == 0 && summary.totalInteractionCount == 0) {
+            Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                CircleEmptyState(
+                    icon = Icons.Outlined.BarChart,
+                    title = "Henüz özet verisi yok",
+                    body = "Kişiler ekleyip temas kaydettikçe ilişki ritminin dağılımı burada oluşur.",
+                    actionLabel = "Kişilere git",
+                    onAction = onOpenPeople,
+                )
+            }
+            return@Scaffold
+        }
+
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = CircleSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(CircleSpacing.sm)
+                .padding(innerPadding),
+            contentPadding = PaddingValues(
+                start = CircleSpacing.md,
+                end = CircleSpacing.md,
+                top = CircleSpacing.xs,
+                bottom = CircleSpacing.xl,
+            ),
+            verticalArrangement = Arrangement.spacedBy(CircleSpacing.sm),
         ) {
-            OverviewHeroCard(
-                peopleCount = summary.peopleCount,
-                totalInteractions = summary.totalInteractionCount,
-                recentInteractions = summary.recentInteractionCount,
-                reachedPeople = summary.reachedPeopleCount
-            )
-
-            SummaryDistributionCard(
-                title = "Ritim durumu",
-                body = "${summary.waitingCount} bekleyen ritim var. Sıradakiler ve ertelemeler toplam görünüm içinde izlenir.",
-                rows = summary.rhythmRows
-            )
-
-            SummaryDistributionCard(
-                title = "Son temas tazeliği",
-                body = "Kişilerin ne kadar zamandır temas beklediğini daha net gösterir.",
-                rows = summary.freshnessRows
-            )
-
-            SummaryDistributionCard(
-                title = "Temas türleri",
-                body = "Arama, mesaj ve buluşmaların toplam geçmiş içindeki ağırlığı.",
-                rows = summary.contactTypeRows,
-                emptyText = "Henüz temas kaydı yok."
-            )
-
-            SummaryDistributionCard(
-                title = "Grup kapsamı",
-                body = "Kişilerin hangi gruplarda yoğunlaştığını gösterir.",
-                rows = summary.groupRows
-            )
-
-            androidx.compose.foundation.layout.Spacer(modifier = Modifier.padding(bottom = CircleSpacing.lg))
-        }
-    }
-}
-
-@Composable
-private fun OverviewHeroCard(
-    peopleCount: Int,
-    totalInteractions: Int,
-    recentInteractions: Int,
-    reachedPeople: Int
-) {
-    val coverage = if (peopleCount == 0) 0f else reachedPeople.toFloat() / peopleCount
-    CircleHeroCard {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("İlişki ritmi", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onPrimary)
-            Text(
-                "Son 30 günde $reachedPeople kişiye ulaşıldı; toplam $recentInteractions temas kaydı var.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
-            )
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("30 gün kapsamı", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimary)
-                Text("$reachedPeople / $peopleCount", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f))
-            }
-            CircleProgressBar(
-                progress = coverage,
-                color = MaterialTheme.colorScheme.onPrimary,
-                track = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.22f),
-                height = 10.dp,
-            )
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CircleStatChip(label = "Kişi", value = peopleCount, modifier = Modifier.weight(1f))
-            CircleStatChip(label = "30 gün", value = recentInteractions, modifier = Modifier.weight(1f))
-            CircleStatChip(label = "Toplam", value = totalInteractions, modifier = Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun SummaryDistributionCard(
-    title: String,
-    body: String,
-    rows: List<ReportMetricRow>,
-    emptyText: String = "Henüz veri yok."
-) {
-    CircleCard {
-        Column(modifier = Modifier.padding(CircleSpacing.md), verticalArrangement = Arrangement.spacedBy(CircleSpacing.sm)) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text(
-                    body,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            item(key = "metric_strip") {
+                CircleMetricStrip(
+                    items = listOf(
+                        MetricStripItem(
+                            value = summary.peopleCount,
+                            label = "Kişi",
+                            accentColor = MaterialTheme.colorScheme.onSurface,
+                            onClick = onOpenPeople,
+                        ),
+                        MetricStripItem(
+                            value = summary.recentInteractionCount,
+                            label = "Son 30 gün",
+                            accentColor = MaterialTheme.colorScheme.primary,
+                            onClick = onOpenLogs,
+                        ),
+                        MetricStripItem(
+                            value = summary.totalInteractionCount,
+                            label = "Toplam temas",
+                            accentColor = MaterialTheme.colorScheme.secondary,
+                            onClick = onOpenLogs,
+                        ),
+                    ),
                 )
             }
-            if (rows.isEmpty()) {
-                Text(
-                    emptyText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+
+            item(key = "coverage_card") {
+                val coveragePercent = (summary.recentCoverage * 100).toInt()
+                CircleCard {
+                    Column(
+                        modifier = Modifier.padding(CircleSpacing.md),
+                        verticalArrangement = Arrangement.spacedBy(CircleSpacing.xs),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "30 günlük erişim",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "${summary.reachedPeopleCount} / ${summary.peopleCount} kişi · %$coveragePercent",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(CircleRadius.pill))
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                        ) {
+                            if (summary.recentCoverage > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(summary.recentCoverage.coerceAtLeast(0.04f))
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(CircleRadius.pill))
+                                        .background(MaterialTheme.colorScheme.primary),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "rhythm_card") {
+                DistributionCard(
+                    title = "Ritim durumu",
+                    rows = summary.rhythmRows,
+                    colorForRow = { row -> rhythmRowColor(row.key) },
+                    onRowClick = { onOpenPeople() },
                 )
-            } else {
-                CircleSegmentedBar(
-                    segments = rows.mapIndexed { index, row -> row.progress to distributionColor(index) }
+            }
+
+            item(key = "freshness_card") {
+                DistributionCard(
+                    title = "Son temas tazeliği",
+                    rows = summary.freshnessRows,
+                    colorForRow = { row -> freshnessRowColor(row.key) },
+                    onRowClick = { onOpenPeople() },
                 )
-                rows.forEachIndexed { index, row ->
-                    DistributionRow(
-                        label = row.label,
-                        count = row.count,
-                        progress = row.progress,
-                        color = distributionColor(index)
+            }
+
+            if (summary.contactTypeRows.isNotEmpty()) {
+                item(key = "types_card") {
+                    DistributionCard(
+                        title = "Temas türleri",
+                        rows = summary.contactTypeRows,
+                        colorForRow = { MaterialTheme.colorScheme.primary },
+                        onRowClick = { onOpenLogs() },
+                    )
+                }
+            }
+
+            if (summary.groupRows.isNotEmpty()) {
+                item(key = "groups_card") {
+                    DistributionCard(
+                        title = "Gruplar",
+                        rows = summary.groupRows,
+                        colorForRow = { MaterialTheme.colorScheme.primary },
+                        onRowClick = { row ->
+                            val id = row.waveId
+                            if (id != null) onOpenGroup(id) else onOpenPeople()
+                        },
                     )
                 }
             }
@@ -158,28 +235,47 @@ private fun SummaryDistributionCard(
 }
 
 @Composable
-private fun DistributionRow(label: String, count: Int, progress: Float, color: Color) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+private fun DistributionCard(
+    title: String,
+    rows: List<ReportMetricRow>,
+    colorForRow: @Composable (ReportMetricRow) -> Color,
+    onRowClick: (ReportMetricRow) -> Unit,
+) {
+    CircleCard {
+        Column(
+            modifier = Modifier.padding(CircleSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(CircleSpacing.xs),
+        ) {
             Text(
-                "$count · ${(progress.coerceIn(0f, 1f) * 100).toInt()}%",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
             )
+            rows.forEach { row ->
+                CircleDistributionRow(
+                    label = row.label,
+                    count = row.count,
+                    progress = row.progress,
+                    color = colorForRow(row),
+                    onClick = { onRowClick(row) },
+                )
+            }
         }
-        CircleProgressBar(progress = progress, color = color)
     }
 }
 
 @Composable
-private fun distributionColor(index: Int): Color {
-    val colors = listOf(
-        MaterialTheme.colorScheme.primary,
-        MaterialTheme.colorScheme.tertiary,
-        MaterialTheme.colorScheme.secondary,
-        MaterialTheme.colorScheme.error,
-        MaterialTheme.colorScheme.outline
-    )
-    return colors[index % colors.size]
+private fun rhythmRowColor(key: String): Color = when (key) {
+    "overdue" -> MaterialTheme.colorScheme.error
+    "today" -> MaterialTheme.colorScheme.primary
+    "upcoming" -> CircleTheme.extras.warning
+    else -> MaterialTheme.colorScheme.secondary
+}
+
+@Composable
+private fun freshnessRowColor(key: String): Color = when (key) {
+    "fresh_14" -> CircleTheme.extras.success
+    "fresh_30" -> MaterialTheme.colorScheme.primary
+    "fresh_60" -> CircleTheme.extras.warning
+    else -> MaterialTheme.colorScheme.error
 }

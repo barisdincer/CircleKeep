@@ -1,32 +1,31 @@
 package com.barisdincer.circlekeep.ui.people
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Contacts
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,146 +33,175 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.barisdincer.circlekeep.data.Wave
+import com.barisdincer.circlekeep.data.containsTurkishIgnoreCase
+import com.barisdincer.circlekeep.data.sortedByTurkish
 import com.barisdincer.circlekeep.device.PhonebookContact
 import com.barisdincer.circlekeep.ui.design.CircleAvatar
+import com.barisdincer.circlekeep.ui.design.CircleChip
 import com.barisdincer.circlekeep.ui.design.CircleEmptyState
+import com.barisdincer.circlekeep.ui.design.CircleOutlinedButton
 import com.barisdincer.circlekeep.ui.design.CirclePrimaryButton
 import com.barisdincer.circlekeep.ui.design.CircleRadius
+import com.barisdincer.circlekeep.ui.design.CircleSearchField
+import com.barisdincer.circlekeep.ui.design.CircleSpacing
+import com.barisdincer.circlekeep.ui.design.CircleSubtleCard
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun BulkImportContactsDialog(
+internal fun BulkImportContactsSheet(
     contacts: List<PhonebookContact>,
+    isLoading: Boolean,
     waves: List<Wave>,
     onDismiss: () -> Unit,
-    onImport: (List<PhonebookContact>, Int?) -> Unit
+    onImport: (selectedContacts: List<PhonebookContact>, waveId: Int?) -> Unit,
 ) {
-    var selectedKeys by remember(contacts) {
-        mutableStateOf(contacts.take(25).map { it.selectionKey }.toSet())
-    }
-    var selectedWaveId by remember(waves) { mutableStateOf(waves.firstOrNull()?.id) }
-    var expanded by remember { mutableStateOf(false) }
-    val selectedContacts = contacts.filter { it.selectionKey in selectedKeys }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedWaveId by remember { mutableStateOf<Int?>(null) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface) {
+    val filteredContacts = remember(contacts, searchQuery) {
+        contacts.filter { contact ->
+            contact.name.containsTurkishIgnoreCase(searchQuery) ||
+                contact.phoneNumber.containsTurkishIgnoreCase(searchQuery)
+        }
+    }
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = CircleRadius.sheet, topEnd = CircleRadius.sheet),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 680.dp)
                 .imePadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .navigationBarsPadding()
+                .padding(horizontal = CircleSpacing.md, vertical = CircleSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(CircleSpacing.sm),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Rehberden içe aktar", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(
-                    "${contacts.size} yeni kişi bulundu; ${selectedContacts.size} kişi seçili.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            ExposedDropdownMenuBox(
-                expanded = expanded,
-                onExpandedChange = { expanded = !expanded }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                val selectedWaveName = waves.find { it.id == selectedWaveId }?.name ?: "Hatırlatma grubu yok"
-                OutlinedTextField(
-                    value = selectedWaveName,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Hatırlatma grubu") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                    modifier = Modifier
-                        .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = true)
-                        .fillMaxWidth(),
-                    shape = RoundedCornerShape(CircleRadius.control)
-                )
-                ExposedDropdownMenu(
-                    expanded = expanded,
-                    onDismissRequest = { expanded = false }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Hatırlatma grubu yok") },
-                        onClick = {
-                            selectedWaveId = null
-                            expanded = false
-                        }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Rehberden içe aktar",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
                     )
-                    waves.forEach { wave ->
-                        DropdownMenuItem(
-                            text = { Text("${wave.name} (${wave.frequencyDays} gün)") },
-                            onClick = {
-                                selectedWaveId = wave.id
-                                expanded = false
+                    Text(
+                        text = if (isLoading) "Rehber okunuyor..." else "${contacts.size} yeni kişi bulundu",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (!isLoading && filteredContacts.isNotEmpty()) {
+                    val allVisibleSelected = filteredContacts.all { it.selectionKey in selectedKeys }
+                    TextButton(
+                        onClick = {
+                            selectedKeys = if (allVisibleSelected) {
+                                selectedKeys - filteredContacts.map { it.selectionKey }.toSet()
+                            } else {
+                                selectedKeys + filteredContacts.map { it.selectionKey }
                             }
-                        )
+                        }
+                    ) {
+                        Text(if (allVisibleSelected) "Temizle" else "Görünenleri seç")
                     }
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { selectedKeys = contacts.map { it.selectionKey }.toSet() }) {
-                    Text("Tümünü seç")
+            if (isLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(180.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
                 }
-                TextButton(onClick = { selectedKeys = emptySet() }) {
-                    Text("Temizle")
-                }
-            }
-
-            if (contacts.isEmpty()) {
+            } else if (contacts.isEmpty()) {
                 CircleEmptyState(
-                    title = "Yeni kişi bulunamadı",
-                    body = "Rehberdeki kişiler zaten CircleKeep’te olabilir veya telefon numarası eksik olabilir."
+                    icon = Icons.Outlined.Contacts,
+                    title = "İçe aktarılacak yeni kişi yok",
+                    body = "Rehberindeki kişiler zaten CircleKeep listende bulunuyor.",
                 )
             } else {
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 360.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    items(contacts, key = { it.selectionKey }) { contact ->
-                        val checked = contact.selectionKey in selectedKeys
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(CircleRadius.control))
-                                .background(
-                                    if (checked) MaterialTheme.colorScheme.primaryContainer
-                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                                )
-                                .clickable {
-                                    selectedKeys = if (checked) {
-                                        selectedKeys - contact.selectionKey
-                                    } else {
-                                        selectedKeys + contact.selectionKey
-                                    }
-                                }
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(
-                                checked = checked,
-                                onCheckedChange = {
-                                    selectedKeys = if (checked) {
-                                        selectedKeys - contact.selectionKey
-                                    } else {
-                                        selectedKeys + contact.selectionKey
-                                    }
-                                }
+                CircleSearchField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = "Rehberde isim veya numara ara...",
+                )
+
+                if (waves.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(CircleSpacing.xs)) {
+                        item {
+                            CircleChip(
+                                label = "Grup yok",
+                                selected = selectedWaveId == null,
+                                onClick = { selectedWaveId = null },
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            CircleAvatar(name = contact.name, size = 36.dp)
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text(contact.name, fontWeight = FontWeight.Medium)
-                                Text(
-                                    contact.phoneNumber,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        items(waves.sortedByTurkish { it.name }, key = { it.id }) { wave ->
+                            CircleChip(
+                                label = wave.name,
+                                selected = selectedWaveId == wave.id,
+                                onClick = { selectedWaveId = wave.id },
+                            )
+                        }
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 300.dp),
+                    verticalArrangement = Arrangement.spacedBy(CircleSpacing.xs),
+                ) {
+                    items(filteredContacts, key = { it.selectionKey }) { contact ->
+                        val isSelected = contact.selectionKey in selectedKeys
+                        CircleSubtleCard(
+                            onClick = {
+                                selectedKeys = if (isSelected) {
+                                    selectedKeys - contact.selectionKey
+                                } else {
+                                    selectedKeys + contact.selectionKey
+                                }
+                            },
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = CircleSpacing.sm, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(CircleSpacing.sm),
+                            ) {
+                                CircleAvatar(name = contact.name, size = 36.dp)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = contact.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = contact.phoneNumber,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Icon(
+                                    imageVector = if (isSelected) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                                    contentDescription = null,
+                                    tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                                 )
                             }
                         }
@@ -183,20 +211,23 @@ internal fun BulkImportContactsDialog(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.spacedBy(CircleSpacing.xs),
             ) {
-                TextButton(onClick = onDismiss) {
-                    Text("Vazgeç")
-                }
-                Spacer(modifier = Modifier.width(8.dp))
+                CircleOutlinedButton(
+                    text = "Vazgeç",
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                )
                 CirclePrimaryButton(
-                    text = "İçe aktar",
-                    enabled = selectedContacts.isNotEmpty(),
-                    onClick = { onImport(selectedContacts, selectedWaveId) },
+                    text = if (selectedKeys.isEmpty()) "İçe aktar" else "Aktar (${selectedKeys.size})",
+                    enabled = selectedKeys.isNotEmpty() && !isLoading,
+                    onClick = {
+                        val chosen = contacts.filter { it.selectionKey in selectedKeys }
+                        onImport(chosen, selectedWaveId)
+                    },
+                    modifier = Modifier.weight(1f),
                 )
             }
-            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 }

@@ -16,75 +16,55 @@ object CircleSpacing {
     val md = 16.dp
     val lg = 24.dp
     val xl = 32.dp
-    val xxl = 40.dp
 }
 
-/** Graduated radius scale — small chips up to large cozy heroes and sheets. */
+/** Calm, structured radius scale — no oversized pill-everything bloat. */
 object CircleRadius {
-    val chip = 10.dp
-    val control = 16.dp
-    val card = 20.dp
-    val hero = 28.dp
-    val sheet = 28.dp
+    val chip = 8.dp
+    val control = 12.dp
+    val card = 16.dp
+    val sheet = 24.dp
     val pill = 999.dp
 }
 
-/** Soft warm depth. Cards rest flat (border + tint); raised/interactive surfaces lift gently. */
-object CircleElevation {
-    val card = 1.dp
-    val raised = 3.dp
-    val fab = 6.dp
-    val bar = 10.dp
-}
-
-/** Single source of truth for motion so every screen feels consistent. */
+/** Single source of truth for motion across screens. */
 object CircleMotion {
     fun <T> gentle(): SpringSpec<T> =
         spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
-
-    fun <T> bouncy(): SpringSpec<T> =
-        spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow)
 
     fun <T> snappy(): SpringSpec<T> =
         spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
 }
 
-object CirclePalette {
-    val Primary = Color(0xFFD85A30)
-    val Secondary = Color(0xFF6B5249)
-    val Accent = Color(0xFFBA7517)
-    val Success = Color(0xFF2F8F5B)
-    val Warning = Color(0xFFBA7517)
-    val Error = Color(0xFFC5483B)
-
-    val LightBackground = Color(0xFFFBF7F4)
-    val LightSurface = Color(0xFFFFFDFB)
-    val LightSurfaceRaised = Color(0xFFF4ECE6)
-
-    val DarkBackground = Color(0xFF1A1512)
-    val DarkSurface = Color(0xFF221C18)
-    val DarkSurfaceRaised = Color(0xFF2D2520)
-}
-
-/** Deterministic warm avatar tones, picked from a person's name. Stable across themes. */
+/** Deterministic avatar tones calibrated separately for Light and Dark modes. */
 data class CircleAvatarTone(val container: Color, val content: Color)
 
-private val avatarTones = listOf(
-    CircleAvatarTone(Color(0xFFFBE3D2), Color(0xFF993C1D)), // coral
-    CircleAvatarTone(Color(0xFFFCEFD7), Color(0xFF854F0B)), // amber
-    CircleAvatarTone(Color(0xFFF0E4DC), Color(0xFF5A4036)), // taupe
-    CircleAvatarTone(Color(0xFFDDF0E4), Color(0xFF1F6B43)), // sage
-    CircleAvatarTone(Color(0xFFF6DFD7), Color(0xFF9A4A2E)), // clay
-    CircleAvatarTone(Color(0xFFEDE3F0), Color(0xFF6A4A78)), // mauve
+private val lightAvatarTones = listOf(
+    CircleAvatarTone(Color(0xFFDCECE2), Color(0xFF1F543B)), // sage
+    CircleAvatarTone(Color(0xFFDCE6F2), Color(0xFF1F4269)), // slate blue
+    CircleAvatarTone(Color(0xFFECE6D8), Color(0xFF5D4C29)), // stone ochre
+    CircleAvatarTone(Color(0xFFE7E2EC), Color(0xFF4F3B63)), // muted plum
+    CircleAvatarTone(Color(0xFFDDEBE9), Color(0xFF1E5752)), // eucalyptus teal
+    CircleAvatarTone(Color(0xFFECE2E0), Color(0xFF6B3E35)), // warm clay
 )
 
-fun avatarToneFor(seed: String): CircleAvatarTone {
-    if (seed.isBlank()) return avatarTones.first()
-    val index = (seed.hashCode() % avatarTones.size + avatarTones.size) % avatarTones.size
-    return avatarTones[index]
+private val darkAvatarTones = listOf(
+    CircleAvatarTone(Color(0xFF1E372B), Color(0xFF9AD4B4)), // sage
+    CircleAvatarTone(Color(0xFF1E2F44), Color(0xFF9CC0EA)), // slate blue
+    CircleAvatarTone(Color(0xFF332E20), Color(0xFFD4BE88)), // stone ochre
+    CircleAvatarTone(Color(0xFF31273A), Color(0xFFCBB5DF)), // muted plum
+    CircleAvatarTone(Color(0xFF1C3533), Color(0xFF94D1CB)), // eucalyptus teal
+    CircleAvatarTone(Color(0xFF382623), Color(0xFFDFB0A7)), // warm clay
+)
+
+fun avatarToneFor(seed: String, isDark: Boolean = false): CircleAvatarTone {
+    val tones = if (isDark) darkAvatarTones else lightAvatarTones
+    if (seed.isBlank()) return tones.first()
+    val index = (seed.hashCode() % tones.size + tones.size) % tones.size
+    return tones[index]
 }
 
-/** Rhythm states share one color language across dashboard, people, and detail screens. */
+/** Rhythm states share one semantic color language across dashboard, people, detail, and reports. */
 enum class RhythmState { OVERDUE, TODAY, UPCOMING, SNOOZED, ON_TRACK }
 
 @Composable

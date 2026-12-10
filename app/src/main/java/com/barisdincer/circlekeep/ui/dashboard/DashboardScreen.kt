@@ -5,27 +5,27 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -35,61 +35,64 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.barisdincer.circlekeep.data.ContactType
+import com.barisdincer.circlekeep.data.presentation.DashboardContactItem
+import com.barisdincer.circlekeep.data.presentation.DashboardPresentation
 import com.barisdincer.circlekeep.ui.NetworkViewModel
-import com.barisdincer.circlekeep.ui.PersonWithWave
-import com.barisdincer.circlekeep.ui.design.CircleCard
-import com.barisdincer.circlekeep.ui.design.CircleHeroCard
-import com.barisdincer.circlekeep.ui.design.CirclePrimaryButton
-import com.barisdincer.circlekeep.ui.design.CircleScreenScaffold
+import com.barisdincer.circlekeep.ui.SyncUiState
+import com.barisdincer.circlekeep.ui.design.CircleCalloutBanner
+import com.barisdincer.circlekeep.ui.design.CircleEmptyState
+import com.barisdincer.circlekeep.ui.design.CircleIconAction
+import com.barisdincer.circlekeep.ui.design.CircleMetricStrip
 import com.barisdincer.circlekeep.ui.design.CircleSectionHeader
 import com.barisdincer.circlekeep.ui.design.CircleSpacing
-import com.barisdincer.circlekeep.ui.design.CircleStatChip
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.barisdincer.circlekeep.ui.design.CircleTonalButton
+import com.barisdincer.circlekeep.ui.design.CircleTopBar
+import com.barisdincer.circlekeep.ui.design.MetricStripItem
+import com.barisdincer.circlekeep.ui.design.formatTodayHeaderDate
+import com.barisdincer.circlekeep.ui.theme.CircleTheme
 
 @Composable
 fun DashboardScreen(
     viewModel: NetworkViewModel,
-    onOpenEventLog: () -> Unit
+    onQuickSearch: (() -> Unit)?,
+    onAddEventClick: () -> Unit,
+    onAddPersonClick: () -> Unit,
+    onPersonClick: (Int) -> Unit,
 ) {
-    val dashboard by viewModel.dashboardReminders.collectAsState()
+    val context = LocalContext.current
     val presentation by viewModel.dashboardPresentation.collectAsState()
-    val people by viewModel.people.collectAsState()
-    val waves by viewModel.waves.collectAsState()
-    val interactions by viewModel.interactions.collectAsState()
-    val activeContactTypes by viewModel.activeContactTypes.collectAsState()
     val syncState by viewModel.syncState.collectAsState()
     val uiMessage by viewModel.uiMessage.collectAsState()
-    val context = LocalContext.current
+    val activeContactTypes by viewModel.activeContactTypes.collectAsState()
+    val nowMillis by viewModel.currentTimeMillis.collectAsState()
+
     val snackbarHostState = remember { SnackbarHostState() }
-    var logSheet by remember { mutableStateOf<ContactLogSheetState?>(null) }
-    var snoozeTarget by remember { mutableStateOf<PersonWithWave?>(null) }
-    var showUpcoming by rememberSaveable { mutableStateOf(false) }
+    var notificationGranted by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notificationGranted = granted
+    }
+
     val callLogPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        if (isGranted) {
+    ) { granted ->
+        if (granted) {
             viewModel.syncCallLog(context)
         } else {
             viewModel.syncCallLog(context)
         }
-    }
-    val notificationPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) {}
-    val needsNotificationPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-    val focusContacts = remember(dashboard.overdue, dashboard.today) {
-        (dashboard.overdue + dashboard.today).sortedWith(
-            compareByDescending<PersonWithWave> { it.daysOverdue }
-                .thenBy { it.lastInteractionDate }
-        )
     }
 
     LaunchedEffect(uiMessage) {
@@ -98,194 +101,271 @@ fun DashboardScreen(
         viewModel.clearUiMessage()
     }
 
-    CircleScreenScaffold(
-        title = "Bugün",
-        subtitle = SimpleDateFormat("d MMMM, EEEE", Locale("tr", "TR")).format(Date()),
+    LaunchedEffect(syncState.message, syncState.isSyncing) {
+        val message = syncState.message
+        if (!syncState.isSyncing && !message.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    DashboardScreenContent(
+        presentation = presentation,
+        syncState = syncState,
+        activeContactTypes = activeContactTypes,
+        todayLabel = formatTodayHeaderDate(nowMillis),
+        showNotificationPrompt = !notificationGranted,
+        snackbarHostState = snackbarHostState,
+        onQuickSearch = onQuickSearch,
+        onAddEventClick = onAddEventClick,
+        onAddPersonClick = onAddPersonClick,
+        onPersonClick = onPersonClick,
+        onRequestNotifications = {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        },
+        onSyncCallLog = {
+            val hasPermission = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_CALL_LOG,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (hasPermission) {
+                viewModel.syncCallLog(context)
+            } else {
+                callLogPermissionLauncher.launch(Manifest.permission.READ_CALL_LOG)
+            }
+        },
+        onLogContact = { personId, typeKey, note, timestamp ->
+            viewModel.logInteraction(personId, typeKey, note, timestamp)
+        },
+        onSnoozeContact = { personId, typeKey, untilDate ->
+            viewModel.snoozeContactTypeUntil(personId, typeKey, untilDate)
+        },
+    )
+}
+
+@Composable
+internal fun DashboardScreenContent(
+    presentation: DashboardPresentation,
+    syncState: SyncUiState,
+    activeContactTypes: List<ContactType>,
+    todayLabel: String,
+    showNotificationPrompt: Boolean,
+    snackbarHostState: SnackbarHostState,
+    onQuickSearch: (() -> Unit)?,
+    onAddEventClick: () -> Unit,
+    onAddPersonClick: () -> Unit,
+    onPersonClick: (Int) -> Unit,
+    onRequestNotifications: () -> Unit,
+    onSyncCallLog: () -> Unit,
+    onLogContact: (personId: Int, typeKey: String, note: String, timestamp: Long) -> Unit,
+    onSnoozeContact: (personId: Int, typeKey: String, untilDate: Long) -> Unit,
+) {
+    var upcomingExpanded by rememberSaveable { mutableStateOf(false) }
+    var logSheetTarget by remember { mutableStateOf<DashboardContactItem?>(null) }
+    var snoozeSheetTarget by remember { mutableStateOf<DashboardContactItem?>(null) }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
-    ) { padding ->
-        LazyColumn(
+        topBar = {
+            CircleTopBar(
+                title = "Bugün",
+                subtitle = todayLabel,
+                actions = {
+                    if (onQuickSearch != null) {
+                        CircleIconAction(
+                            icon = Icons.Outlined.Search,
+                            contentDescription = "Hızlı ara",
+                            onClick = onQuickSearch,
+                        )
+                    }
+                    DashboardSyncIconButton(
+                        isSyncing = syncState.isSyncing,
+                        onClick = onSyncCallLog,
+                    )
+                    CircleIconAction(
+                        icon = Icons.Outlined.Add,
+                        contentDescription = "Etkinlik ekle",
+                        tint = MaterialTheme.colorScheme.primary,
+                        onClick = onAddEventClick,
+                    )
+                },
+            )
+        },
+    ) { innerPadding ->
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = CircleSpacing.md),
-            contentPadding = PaddingValues(top = CircleSpacing.xs, bottom = CircleSpacing.xxl),
-            verticalArrangement = Arrangement.spacedBy(CircleSpacing.sm)
+                .padding(innerPadding),
         ) {
-            item {
-                DashboardFocusHero(
-                    waitingCount = presentation.waitingCount,
-                    overdueCount = presentation.overdueCount,
-                    todayCount = presentation.todayCount,
-                    upcomingCount = presentation.upcomingCount,
-                    snoozedCount = presentation.snoozedCount,
-                    nextName = presentation.nextContact?.personName
-                )
-            }
-
-            if (needsNotificationPermission) {
-                item {
-                    DashboardNotificationPermissionCard(
-                        onEnable = { notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = CircleSpacing.md,
+                    end = CircleSpacing.md,
+                    top = CircleSpacing.xs,
+                    bottom = CircleSpacing.xl,
+                ),
+                verticalArrangement = Arrangement.spacedBy(CircleSpacing.sm),
+            ) {
+                item(key = "metric_strip") {
+                    CircleMetricStrip(
+                        items = listOf(
+                            MetricStripItem(
+                                value = presentation.overdueCount,
+                                label = "Geciken",
+                                accentColor = if (presentation.overdueCount > 0) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                            ),
+                            MetricStripItem(
+                                value = presentation.todayCount,
+                                label = "Bugün",
+                                accentColor = MaterialTheme.colorScheme.primary,
+                            ),
+                            MetricStripItem(
+                                value = presentation.upcomingCount,
+                                label = "Yakında",
+                                accentColor = CircleTheme.extras.warning,
+                                onClick = if (presentation.upcomingContacts.isNotEmpty()) {
+                                    { upcomingExpanded = !upcomingExpanded }
+                                } else {
+                                    null
+                                },
+                            ),
+                        ),
                     )
                 }
-            }
 
-            item {
-                DashboardActionBar(
-                    recentInteractionCount = interactions.size,
-                    syncMessage = syncState.message,
-                    isSyncing = syncState.isSyncing,
-                    onSync = {
-                        if (
-                            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALL_LOG) ==
-                            PackageManager.PERMISSION_GRANTED
-                        ) {
-                            viewModel.syncCallLog(context)
+                if (showNotificationPrompt) {
+                    item(key = "notif_prompt") {
+                        CircleCalloutBanner(
+                            title = "Günlük hatırlatmaları aç",
+                            body = "Sadece zamanı gelen yerel ritimler için bildirim alırsın.",
+                            icon = Icons.Outlined.NotificationsActive,
+                            containerColor = CircleTheme.extras.warningContainer,
+                            contentColor = CircleTheme.extras.onWarningContainer,
+                            action = {
+                                CircleTonalButton(
+                                    text = "Aç",
+                                    onClick = onRequestNotifications,
+                                )
+                            },
+                        )
+                    }
+                }
+
+                item(key = "focus_header") {
+                    CircleSectionHeader(
+                        title = "Öncelik listesi",
+                        count = presentation.waitingCount,
+                        modifier = Modifier.padding(top = CircleSpacing.xxs),
+                        trailing = {
+                            TextButton(onClick = onAddEventClick) {
+                                Text("Etkinlik ekle")
+                            }
+                        },
+                    )
+                }
+
+                if (presentation.focusContacts.isEmpty()) {
+                    item(key = "calm_empty") {
+                        if (presentation.totalPeopleCount == 0) {
+                            CircleEmptyState(
+                                icon = Icons.Outlined.PersonAdd,
+                                title = "Çevreni oluşturmaya başla",
+                                body = "İlk kişini ekleyip hatırlatma ritmini belirle. Her şey yalnızca cihazında kalır.",
+                                actionLabel = "Kişi ekle",
+                                onAction = onAddPersonClick,
+                            )
                         } else {
-                            callLogPermissionLauncher.launch(Manifest.permission.READ_CALL_LOG)
+                            val nextHint = presentation.nextContact?.let {
+                                "Sıradaki temas: ${it.personName} (${(-it.daysOverdue).coerceAtLeast(1)} gün sonra)."
+                            } ?: "Yaklaşan tüm ritimler takvimde."
+                            CircleEmptyState(
+                                icon = Icons.Outlined.CheckCircle,
+                                title = "Bugün bekleyen temas yok",
+                                body = nextHint,
+                                actionLabel = "Etkinlik ekle",
+                                onAction = onAddEventClick,
+                            )
                         }
-                    },
-                    onOpenBatchLog = onOpenEventLog
-                )
-            }
+                    }
+                } else {
+                    items(
+                        items = presentation.focusContacts,
+                        key = { "focus_${it.personId}_${it.contactTypeKey}" },
+                    ) { item ->
+                        DashboardReminderCard(
+                            item = item,
+                            onOpenPerson = { onPersonClick(item.personId) },
+                            onLog = { logSheetTarget = item },
+                            onSnooze = { snoozeSheetTarget = item },
+                        )
+                    }
+                }
 
-            item {
-                CircleSectionHeader(
-                    title = "Öncelik listesi",
-                    count = focusContacts.size,
-                    subtitle = "Gecikenler ve bugün zamanı gelenler burada. Grup ritimleri kişi bazında takip edilir."
-                )
-            }
+                if (presentation.snoozedContacts.isNotEmpty()) {
+                    item(key = "snoozed_header") {
+                        CircleSectionHeader(
+                            title = "Ertelenenler",
+                            count = presentation.snoozedCount,
+                            modifier = Modifier.padding(top = CircleSpacing.xs),
+                        )
+                    }
+                    items(
+                        items = presentation.snoozedContacts,
+                        key = { "snoozed_${it.personId}_${it.contactTypeKey}" },
+                    ) { item ->
+                        DashboardReminderCard(
+                            item = item,
+                            onOpenPerson = { onPersonClick(item.personId) },
+                            onLog = { logSheetTarget = item },
+                            onSnooze = { snoozeSheetTarget = item },
+                        )
+                    }
+                }
 
-            if (focusContacts.isEmpty()) {
-                item {
-                    EmptyFocusCard()
+                if (presentation.upcomingContacts.isNotEmpty()) {
+                    item(key = "upcoming_section") {
+                        DashboardUpcomingSection(
+                            contacts = presentation.upcomingContacts,
+                            totalUpcomingCount = presentation.upcomingCount,
+                            expanded = upcomingExpanded,
+                            onToggle = { upcomingExpanded = !upcomingExpanded },
+                            onOpenPerson = onPersonClick,
+                            onLog = { logSheetTarget = it },
+                            onSnooze = { snoozeSheetTarget = it },
+                        )
+                    }
                 }
             }
-
-            items(focusContacts, key = { "${it.person.id}-${it.contactType.key}" }) { contact ->
-                ReminderCard(
-                    contact = contact,
-                    onLog = { logSheet = ContactLogSheetState.Single(contact) },
-                    onSnooze = { snoozeTarget = contact }
-                )
-            }
-
-            if (dashboard.snoozed.isNotEmpty()) {
-                item {
-                    ReminderSectionTitle(
-                        title = "Ertelenenler",
-                        count = dashboard.snoozed.size,
-                        subtitle = "Seçtiğin tarihe kadar ana listeden saklanır; günü gelince tekrar görünür."
-                    )
-                }
-                items(dashboard.snoozed, key = { "${it.person.id}-${it.contactType.key}" }) { contact ->
-                    ReminderCard(
-                        contact = contact,
-                        onLog = { logSheet = ContactLogSheetState.Single(contact) },
-                        onSnooze = { snoozeTarget = contact }
-                    )
-                }
-            }
-
-            item {
-                UpcomingSectionPanel(
-                    count = dashboard.upcoming.size,
-                    expanded = showUpcoming,
-                    nextContact = dashboard.upcoming.firstOrNull(),
-                    contacts = dashboard.upcoming,
-                    onToggle = { showUpcoming = !showUpcoming },
-                    onLog = { contact -> logSheet = ContactLogSheetState.Single(contact) },
-                    onSnooze = { contact -> snoozeTarget = contact }
-                )
-            }
-        }
-
-        logSheet?.let { sheet ->
-            ContactLogSheet(
-                sheet = sheet,
-                people = people,
-                waves = waves,
-                contactTypes = activeContactTypes,
-                onDismiss = { logSheet = null },
-                onSave = { personIds, type, note, timestamp ->
-                    viewModel.logInteractions(personIds, type, note, timestamp)
-                    logSheet = null
-                }
-            )
-        }
-
-        snoozeTarget?.let { contact ->
-            SnoozeUntilSheet(
-                contact = contact,
-                onDismiss = { snoozeTarget = null },
-                onSave = { untilDate ->
-                    viewModel.snoozeContactTypeUntil(contact.person.id, contact.contactType.key, untilDate)
-                    snoozeTarget = null
-                }
-            )
         }
     }
-}
 
-@Composable
-private fun DashboardNotificationPermissionCard(onEnable: () -> Unit) {
-    CircleCard(containerColor = MaterialTheme.colorScheme.tertiaryContainer, border = null) {
-        Row(
-            modifier = Modifier.padding(CircleSpacing.md).fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            androidx.compose.material3.Icon(
-                Icons.Default.NotificationsActive,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onTertiaryContainer,
-            )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Günlük hatırlatmaları aç", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                Text(
-                    "CircleKeep yalnızca zamanı gelen yerel ritimler için bildirim gönderir.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer
-                )
-            }
-            CirclePrimaryButton(text = "Aç", onClick = onEnable)
-        }
+    logSheetTarget?.let { target ->
+        DashboardContactLogSheet(
+            item = target,
+            contactTypes = activeContactTypes,
+            onDismiss = { logSheetTarget = null },
+            onConfirm = { typeKey, note, timestamp ->
+                onLogContact(target.personId, typeKey, note, timestamp)
+                logSheetTarget = null
+            },
+        )
     }
-}
 
-@Composable
-private fun DashboardFocusHero(
-    waitingCount: Int,
-    overdueCount: Int,
-    todayCount: Int,
-    upcomingCount: Int,
-    snoozedCount: Int,
-    nextName: String?
-) {
-    CircleHeroCard {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                if (waitingCount == 0) "Bugün sakin" else "$waitingCount ritim dikkat istiyor",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onPrimary
-            )
-            Text(
-                nextName?.let { "Sıradaki öneri: $it. Küçük bir temas yeter." }
-                    ?: "Geciken ya da yaklaşan ritim yok; ilişkiler düzenli akıyor.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
-            )
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CircleStatChip(label = "Geciken", value = overdueCount, icon = Icons.Default.WarningAmber, modifier = Modifier.weight(1f))
-            CircleStatChip(label = "Bugün", value = todayCount, icon = Icons.Default.CheckCircle, modifier = Modifier.weight(1f))
-            CircleStatChip(
-                label = if (snoozedCount > 0) "Yakın · $snoozedCount ert." else "Yakın",
-                value = upcomingCount,
-                icon = Icons.Default.Schedule,
-                modifier = Modifier.weight(1f),
-            )
-        }
+    snoozeSheetTarget?.let { target ->
+        DashboardSnoozeSheet(
+            item = target,
+            onDismiss = { snoozeSheetTarget = null },
+            onSelectDate = { untilMillis ->
+                onSnoozeContact(target.personId, target.contactTypeKey, untilMillis)
+                snoozeSheetTarget = null
+            },
+        )
     }
 }

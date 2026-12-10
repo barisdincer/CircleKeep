@@ -1,15 +1,16 @@
 package com.barisdincer.circlekeep.ui
 
 import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.barisdincer.circlekeep.data.ContactType
-import com.barisdincer.circlekeep.data.ContactReminderCalculator
 import com.barisdincer.circlekeep.data.DefaultContactTypes
 import com.barisdincer.circlekeep.data.InteractionLog
-import com.barisdincer.circlekeep.data.NetworkRepository
+import com.barisdincer.circlekeep.data.NetworkBackup
 import com.barisdincer.circlekeep.data.NetworkBackupCodec
+import com.barisdincer.circlekeep.data.NetworkRepository
 import com.barisdincer.circlekeep.data.Person
 import com.barisdincer.circlekeep.data.PersonContactRhythm
 import com.barisdincer.circlekeep.data.Wave
@@ -17,19 +18,23 @@ import com.barisdincer.circlekeep.data.presentation.DashboardPresentation
 import com.barisdincer.circlekeep.data.presentation.ReportsSummary
 import com.barisdincer.circlekeep.data.presentation.buildDashboardPresentation
 import com.barisdincer.circlekeep.data.presentation.buildReportsSummary
+import com.barisdincer.circlekeep.data.presentation.extractUniqueTags
 import com.barisdincer.circlekeep.device.CallLogSyncManager
-import java.util.Calendar
+import java.util.TimeZone
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 class NetworkViewModel(private val repository: NetworkRepository) : ViewModel() {
+    private val _currentTimeMillis = MutableStateFlow(System.currentTimeMillis())
+    val currentTimeMillis: StateFlow<Long> = _currentTimeMillis.asStateFlow()
+
     private val _syncState = MutableStateFlow(SyncUiState())
     val syncState: StateFlow<SyncUiState> = _syncState.asStateFlow()
 
@@ -57,189 +62,89 @@ class NetworkViewModel(private val repository: NetworkRepository) : ViewModel() 
     val personContactRhythms: StateFlow<List<PersonContactRhythm>> = repository.allPersonContactRhythms
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val interactions: StateFlow<List<InteractionLog>> = repository.recentInteractions
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
     val allInteractions: StateFlow<List<InteractionLog>> = repository.allInteractions
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val dashboardPresentation: StateFlow<DashboardPresentation> = combine(
+    val uniqueTags: StateFlow<List<String>> = repository.allPeople
+        .map { extractUniqueTags(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val coreDataFlow = combine(
         repository.allPeople,
         repository.allWaves,
         repository.allPersonContactRhythms,
         repository.allContactTypes,
-        repository.recentInteractions
+        repository.allInteractions,
     ) { people, waves, rhythms, types, interactions ->
+        CoreDataBundle(people, waves, rhythms, types, interactions)
+    }
+
+    val dashboardPresentation: StateFlow<DashboardPresentation> = combine(
+        coreDataFlow,
+        _currentTimeMillis,
+    ) { bundle, now ->
         buildDashboardPresentation(
-            people = people,
-            waves = waves,
-            rhythms = rhythms,
-            contactTypes = types,
-            interactions = interactions
+            people = bundle.people,
+            waves = bundle.waves,
+            rhythms = bundle.rhythms,
+            contactTypes = bundle.types,
+            interactions = bundle.interactions,
+            currentTimeMillis = now,
+            utcOffsetMillis = TimeZone.getDefault().getOffset(now).toLong(),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardPresentation())
 
     val reportsSummary: StateFlow<ReportsSummary> = combine(
-        repository.allPeople,
-        repository.allWaves,
-        repository.allPersonContactRhythms,
-        repository.allContactTypes,
-        repository.allInteractions
-    ) { people, waves, rhythms, types, interactions ->
+        coreDataFlow,
+        _currentTimeMillis,
+    ) { bundle, now ->
         buildReportsSummary(
-            people = people,
-            waves = waves,
-            rhythms = rhythms,
-            contactTypes = types,
-            interactions = interactions
+            people = bundle.people,
+            waves = bundle.waves,
+            rhythms = bundle.rhythms,
+            contactTypes = bundle.types,
+            interactions = bundle.interactions,
+            currentTimeMillis = now,
+            utcOffsetMillis = TimeZone.getDefault().getOffset(now).toLong(),
         )
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
-        ReportsSummary(
-            peopleCount = 0,
-            totalInteractionCount = 0,
-            recentInteractionCount = 0,
-            reachedPeopleCount = 0,
-            rhythmRows = emptyList(),
-            freshnessRows = emptyList(),
-            contactTypeRows = emptyList(),
-            groupRows = emptyList()
-        )
+        ReportsSummary(0, 0, 0, 0, emptyList(), emptyList(), emptyList(), emptyList()),
     )
 
-    val uniqueTags: StateFlow<List<String>> = repository.allPeople.map { people ->
-        people.flatMap { it.tags.split(",") }
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .distinct()
-            .sorted()
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    val upcomingContacts: StateFlow<List<PersonWithWave>> = combine(
-        repository.allPeople,
-        repository.allWaves,
-        repository.allPersonContactRhythms,
-        repository.allContactTypes
-    ) { p, w, rhythms, types ->
-        ContactReminderCalculator.nextContacts(p, w, rhythms).map { dueContact ->
-            PersonWithWave(
-                person = dueContact.person,
-                wave = dueContact.wave,
-                contactType = contactTypeFor(dueContact.contactTypeKey, types),
-                effectiveFrequencyDays = dueContact.effectiveFrequencyDays,
-                lastInteractionDate = dueContact.lastInteractionDate,
-                isDue = false,
-                daysSinceLastInteraction = dueContact.daysSinceLastInteraction,
-                daysOverdue = dueContact.daysOverdue
-            )
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    val dashboardReminders: StateFlow<ReminderDashboardUiState> = combine(
-        repository.allPeople,
-        repository.allWaves,
-        repository.allPersonContactRhythms,
-        repository.allContactTypes
-    ) { people, waves, rhythms, types ->
-        val due = ContactReminderCalculator.dueContacts(people, waves, rhythms).map { dueContact ->
-            PersonWithWave(
-                person = dueContact.person,
-                wave = dueContact.wave,
-                contactType = contactTypeFor(dueContact.contactTypeKey, types),
-                effectiveFrequencyDays = dueContact.effectiveFrequencyDays,
-                lastInteractionDate = dueContact.lastInteractionDate,
-                isDue = true,
-                daysSinceLastInteraction = dueContact.daysSinceLastInteraction,
-                daysOverdue = dueContact.daysOverdue
-            )
-        }
-        val upcoming = ContactReminderCalculator.nextContacts(people, waves, rhythms, limit = 10).map { dueContact ->
-            PersonWithWave(
-                person = dueContact.person,
-                wave = dueContact.wave,
-                contactType = contactTypeFor(dueContact.contactTypeKey, types),
-                effectiveFrequencyDays = dueContact.effectiveFrequencyDays,
-                lastInteractionDate = dueContact.lastInteractionDate,
-                isDue = false,
-                daysSinceLastInteraction = dueContact.daysSinceLastInteraction,
-                daysOverdue = dueContact.daysOverdue
-            )
-        }
-        val snoozed = ContactReminderCalculator.snoozedContacts(people, waves, rhythms).map { dueContact ->
-            PersonWithWave(
-                person = dueContact.person,
-                wave = dueContact.wave,
-                contactType = contactTypeFor(dueContact.contactTypeKey, types),
-                effectiveFrequencyDays = dueContact.effectiveFrequencyDays,
-                lastInteractionDate = dueContact.lastInteractionDate,
-                isDue = false,
-                daysSinceLastInteraction = dueContact.daysSinceLastInteraction,
-                daysOverdue = 0,
-                snoozedUntilDate = dueContact.snoozedUntilDate
-            )
-        }
-
-        ReminderDashboardUiState(
-            today = due.filter { it.daysOverdue == 0L },
-            overdue = due.filter { it.daysOverdue > 0L },
-            upcoming = upcoming,
-            snoozed = snoozed
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ReminderDashboardUiState())
+    fun refreshTime() {
+        _currentTimeMillis.value = System.currentTimeMillis()
+    }
 
     fun addContactType(label: String) {
-        viewModelScope.launch {
-            val trimmedLabel = label.trim()
-            if (trimmedLabel.isBlank()) {
-                _managementMessage.value = "İletişim türü adı boş olamaz."
-                return@launch
-            }
-            repository.insertContactType(trimmedLabel)
-            _managementMessage.value = "$trimmedLabel eklendi."
-        }
+        viewModelScope.launch { _managementMessage.value = repository.insertContactType(label).message }
     }
 
     fun renameContactType(key: String, label: String) {
-        viewModelScope.launch {
-            repository.renameContactType(key, label)
-        }
+        viewModelScope.launch { _managementMessage.value = repository.renameContactType(key, label).message }
     }
 
     fun setContactTypeActive(key: String, isActive: Boolean) {
-        viewModelScope.launch {
-            repository.setContactTypeActive(key, isActive)
-        }
+        viewModelScope.launch { _managementMessage.value = repository.setContactTypeActive(key, isActive).message }
     }
 
     fun deleteContactType(key: String) {
-        viewModelScope.launch {
-            _managementMessage.value = repository.deleteContactTypeIfUnused(key).message
-        }
+        viewModelScope.launch { _managementMessage.value = repository.deleteContactTypeIfUnused(key).message }
     }
 
     fun addWave(name: String, frequencyDays: Int) {
         viewModelScope.launch {
-            val trimmedName = name.trim()
-            if (trimmedName.isBlank() || frequencyDays <= 0) {
-                _managementMessage.value = "Grup adı ve gün sayısı geçerli olmalı."
-                return@launch
-            }
-            repository.insertWave(Wave(name = trimmedName, frequencyDays = frequencyDays))
-            _managementMessage.value = "$trimmedName eklendi."
+            _managementMessage.value = repository.insertWave(Wave(name = name, frequencyDays = frequencyDays)).message
         }
     }
 
     fun updateWave(wave: Wave) {
-        viewModelScope.launch {
-            _managementMessage.value = repository.updateWave(wave).message
-        }
+        viewModelScope.launch { _managementMessage.value = repository.updateWave(wave).message }
     }
 
     fun deleteWave(id: Int) {
-        viewModelScope.launch {
-            _managementMessage.value = repository.deleteWaveIfUnused(id).message
-        }
+        viewModelScope.launch { _managementMessage.value = repository.deleteWaveIfUnused(id).message }
     }
 
     fun clearManagementMessage() {
@@ -254,7 +159,7 @@ class NetworkViewModel(private val repository: NetworkRepository) : ViewModel() 
         initialInteractionType: String? = null,
         initialInteractionTimestamp: Long? = null,
         initialInteractionNote: String = "",
-        customFrequencyDays: Int? = null
+        customFrequencyDays: Int? = null,
     ) {
         viewModelScope.launch {
             val trimmedName = name.trim()
@@ -265,21 +170,22 @@ class NetworkViewModel(private val repository: NetworkRepository) : ViewModel() 
             repository.insertPerson(
                 person = Person(
                     name = trimmedName,
-                    phoneNumber = phoneNumber,
+                    phoneNumber = phoneNumber.trim(),
                     contactLookupKey = contactLookupKey,
                     waveId = waveId,
                     preferredContactTypeKey = initialInteractionType ?: DefaultContactTypes.CALL,
-                    customFrequencyDays = customFrequencyDays?.takeIf { it > 0 }
+                    customFrequencyDays = customFrequencyDays?.takeIf { it > 0 },
                 ),
                 initialInteractionType = initialInteractionType,
                 initialInteractionTimestamp = initialInteractionTimestamp,
-                initialInteractionNote = initialInteractionNote
+                initialInteractionNote = initialInteractionNote,
             )
             _uiMessage.value = "$trimmedName kaydedildi."
         }
     }
 
     fun addPeople(people: List<Person>) {
+        if (people.isEmpty()) return
         viewModelScope.launch {
             repository.insertPeople(people)
             _uiMessage.value = "${people.size} kişi içe aktarıldı."
@@ -287,10 +193,7 @@ class NetworkViewModel(private val repository: NetworkRepository) : ViewModel() 
     }
 
     fun updatePerson(person: Person) {
-        viewModelScope.launch {
-            repository.updatePerson(person)
-            _uiMessage.value = "${person.name} güncellendi."
-        }
+        viewModelScope.launch { _uiMessage.value = repository.updatePerson(person).message }
     }
 
     fun updatePersonRhythmSettings(person: Person, rhythmFrequencyDaysByType: Map<String, Int?>) {
@@ -306,58 +209,31 @@ class NetworkViewModel(private val repository: NetworkRepository) : ViewModel() 
     }
 
     fun deletePerson(id: Int) {
-        viewModelScope.launch {
-            _uiMessage.value = repository.deletePerson(id).message
-        }
-    }
-
-    fun movePersonToWave(personId: Int, waveId: Int?) {
-        viewModelScope.launch {
-            repository.updatePersonWave(personId, waveId)
-            _uiMessage.value = "Kişi gruba eklendi."
-        }
+        viewModelScope.launch { _uiMessage.value = repository.deletePerson(id).message }
     }
 
     fun movePeopleToWave(personIds: List<Int>, waveId: Int?) {
-        viewModelScope.launch {
-            _uiMessage.value = repository.updatePeopleWave(personIds, waveId).message
-        }
+        viewModelScope.launch { _uiMessage.value = repository.updatePeopleWave(personIds, waveId).message }
     }
 
-    fun logInteraction(
-        personId: Int,
-        type: String,
-        note: String = "",
-        timestamp: Long = System.currentTimeMillis()
-    ) {
+    fun logInteraction(personId: Int, type: String, note: String = "", timestamp: Long = System.currentTimeMillis()) {
         viewModelScope.launch {
             repository.logInteraction(personId, type, note, timestamp)
             _uiMessage.value = "Temas kaydedildi."
         }
     }
 
-    fun logInteractions(
-        personIds: List<Int>,
-        type: String,
-        note: String = "",
-        timestamp: Long = System.currentTimeMillis()
-    ) {
+    fun logInteractions(personIds: List<Int>, type: String, note: String = "", timestamp: Long = System.currentTimeMillis()) {
         viewModelScope.launch {
-            repository.logInteractions(personIds, type, note, timestamp)
-            _uiMessage.value = "${personIds.distinct().size} kişi için temas kaydedildi."
+            val count = repository.logInteractions(personIds, type, note, timestamp)
+            if (count > 0) {
+                _uiMessage.value = "$count kişi için temas kaydedildi."
+            }
         }
     }
 
     fun updateInteractionLog(log: InteractionLog) {
-        viewModelScope.launch {
-            _uiMessage.value = repository.updateInteractionLog(log).message
-        }
-    }
-
-    fun updateInteractionLogs(logs: List<InteractionLog>) {
-        viewModelScope.launch {
-            _uiMessage.value = repository.updateInteractionLogs(logs).message
-        }
+        viewModelScope.launch { _uiMessage.value = repository.updateInteractionLog(log).message }
     }
 
     fun replaceInteractionEvent(
@@ -365,7 +241,7 @@ class NetworkViewModel(private val repository: NetworkRepository) : ViewModel() 
         personIds: List<Int>,
         type: String,
         note: String,
-        timestamp: Long
+        timestamp: Long,
     ) {
         viewModelScope.launch {
             _uiMessage.value = repository.replaceInteractionEvent(
@@ -373,42 +249,17 @@ class NetworkViewModel(private val repository: NetworkRepository) : ViewModel() 
                 personIds = personIds,
                 type = type,
                 note = note,
-                timestamp = timestamp
+                timestamp = timestamp,
             ).message
         }
     }
 
     fun deleteInteractionLog(id: Int) {
-        viewModelScope.launch {
-            _uiMessage.value = repository.deleteInteractionLog(id).message
-        }
+        viewModelScope.launch { _uiMessage.value = repository.deleteInteractionLog(id).message }
     }
 
     fun deleteInteractionLogs(ids: List<Int>) {
-        viewModelScope.launch {
-            _uiMessage.value = repository.deleteInteractionLogs(ids).message
-        }
-    }
-
-    fun snoozePersonForDays(personId: Int, days: Int) {
-        viewModelScope.launch {
-            val calendar = Calendar.getInstance().apply {
-                add(Calendar.DAY_OF_YEAR, days)
-                set(Calendar.HOUR_OF_DAY, 9)
-                set(Calendar.MINUTE, 0)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-            }
-            repository.snoozePerson(personId, calendar.timeInMillis)
-            _uiMessage.value = "Yarın tekrar hatırlatılacak."
-        }
-    }
-
-    fun snoozePersonUntil(personId: Int, untilDate: Long) {
-        viewModelScope.launch {
-            repository.snoozePerson(personId, untilDate)
-            _uiMessage.value = "Hatırlatma ertelendi."
-        }
+        viewModelScope.launch { _uiMessage.value = repository.deleteInteractionLogs(ids).message }
     }
 
     fun snoozeContactTypeUntil(personId: Int, contactTypeKey: String, untilDate: Long) {
@@ -419,62 +270,102 @@ class NetworkViewModel(private val repository: NetworkRepository) : ViewModel() 
     }
 
     fun syncCallLog(context: Context) {
+        if (_syncState.value.isSyncing) return
+        val appContext = context.applicationContext
         viewModelScope.launch(Dispatchers.IO) {
             _syncState.value = _syncState.value.copy(isSyncing = true, message = "Arama kayıtları kontrol ediliyor...")
-            val result = CallLogSyncManager.sync(context.applicationContext, repository)
-            _syncState.value = SyncUiState(
-                isSyncing = false,
-                permissionGranted = result.permissionGranted,
-                matchedCalls = result.matchedCalls,
-                lastSyncedAt = System.currentTimeMillis(),
-                message = if (result.permissionGranted) {
-                    "${result.matchedCalls} yeni arama eşleşti."
-                } else {
-                    "Arama kaydı izni gerekiyor."
-                }
-            )
-        }
-    }
-
-    fun createBackupJson(onBackupReady: (String) -> Unit) {
-        viewModelScope.launch {
             runCatching {
-                NetworkBackupCodec.encode(
-                    waves = repository.getWaveSnapshot(),
-                    contactTypes = repository.getContactTypeSnapshot(),
-                    people = repository.getPeopleSnapshot(),
-                    rhythms = repository.getPersonContactRhythmSnapshot(),
-                    logs = repository.getInteractionSnapshot()
+                CallLogSyncManager.sync(appContext, repository)
+            }.onSuccess { result ->
+                _syncState.value = SyncUiState(
+                    isSyncing = false,
+                    permissionGranted = result.permissionGranted,
+                    matchedCalls = result.matchedCalls,
+                    lastSyncedAt = if (result.permissionGranted) System.currentTimeMillis() else _syncState.value.lastSyncedAt,
+                    message = when {
+                        !result.permissionGranted -> "Arama kaydı izni gerekiyor."
+                        result.matchedCalls == 0 -> "Yeni arama eşleşmesi bulunamadı."
+                        else -> "${result.matchedCalls} yeni arama eşleşti."
+                    },
                 )
-            }.onSuccess { json ->
-                _backupState.value = BackupUiState(message = "Yedek hazır.")
-                onBackupReady(json)
             }.onFailure {
-                _backupState.value = BackupUiState(message = "Yedek alınamadı: ${it.message}")
+                _syncState.value = _syncState.value.copy(
+                    isSyncing = false,
+                    message = "Arama kayıtları okunamadı.",
+                )
             }
         }
     }
 
-    fun restoreBackupJson(json: String) {
-        viewModelScope.launch {
+    fun exportBackupToUri(context: Context, uri: Uri) {
+        val appContext = context.applicationContext
+        viewModelScope.launch(Dispatchers.IO) {
+            _backupState.value = BackupUiState(isBusy = true, message = "Yedek hazırlanıyor...")
             runCatching {
-                val backup = NetworkBackupCodec.decode(json)
+                val snapshot = repository.getDatabaseSnapshot()
+                val json = NetworkBackupCodec.encode(
+                    contactTypes = snapshot.contactTypes,
+                    waves = snapshot.waves,
+                    people = snapshot.people,
+                    rhythms = snapshot.rhythms,
+                    logs = snapshot.logs,
+                )
+                appContext.contentResolver.openOutputStream(uri)?.use { stream ->
+                    stream.write(json.toByteArray(Charsets.UTF_8))
+                } ?: error("Hedef dosya açılamadı.")
+                snapshot
+            }.onSuccess { snapshot ->
+                _backupState.value = BackupUiState(
+                    message = "${snapshot.people.size} kişi ve ${snapshot.logs.size} temas yedeklendi."
+                )
+            }.onFailure {
+                _backupState.value = BackupUiState(message = "Yedek kaydedilemedi: ${it.message ?: "Bilinmeyen hata"}")
+            }
+        }
+    }
+
+    fun previewBackupFromUri(context: Context, uri: Uri) {
+        val appContext = context.applicationContext
+        viewModelScope.launch(Dispatchers.IO) {
+            _backupState.value = BackupUiState(isBusy = true)
+            runCatching {
+                val json = appContext.contentResolver.openInputStream(uri)?.use { stream ->
+                    stream.bufferedReader(Charsets.UTF_8).readText()
+                } ?: error("Yedek dosyası okunamadı.")
+                NetworkBackupCodec.decode(json)
+            }.onSuccess { backup ->
+                _backupState.value = BackupUiState(pendingRestore = backup)
+            }.onFailure {
+                _backupState.value = BackupUiState(message = "Yedek okunamadı: ${it.message ?: "Geçersiz dosya"}")
+            }
+        }
+    }
+
+    fun confirmRestoreBackup() {
+        val backup = _backupState.value.pendingRestore ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            _backupState.value = BackupUiState(isBusy = true, message = "Yedek geri yükleniyor...")
+            runCatching {
                 repository.replaceAllData(
                     contactTypes = backup.contactTypes,
                     waves = backup.waves,
                     people = backup.people,
                     rhythms = backup.rhythms,
-                    logs = backup.logs
+                    logs = backup.logs,
+                    backfillMissingRhythms = !backup.hasExplicitRhythms,
                 )
-                backup
-            }.onSuccess { backup ->
+            }.onSuccess {
                 _backupState.value = BackupUiState(
                     message = "${backup.people.size} kişi ve ${backup.logs.size} temas geri yüklendi."
                 )
             }.onFailure {
-                _backupState.value = BackupUiState(message = "Geri yükleme başarısız: ${it.message}")
+                _backupState.value = BackupUiState(message = "Geri yükleme başarısız: ${it.message ?: "Bilinmeyen hata"}")
             }
         }
+    }
+
+    fun dismissPendingRestore() {
+        _backupState.value = _backupState.value.copy(pendingRestore = null)
     }
 
     fun clearUiMessage() {
@@ -482,40 +373,12 @@ class NetworkViewModel(private val repository: NetworkRepository) : ViewModel() 
     }
 }
 
-private fun contactTypeFor(contactTypeKey: String, types: List<ContactType>): ContactType {
-    return types.find { it.key == contactTypeKey }
-        ?: DefaultContactTypes.all.first { it.key == DefaultContactTypes.CALL }
-}
-
-data class PersonWithWave(
-    val person: Person,
-    val wave: Wave?,
-    val contactType: ContactType = DefaultContactTypes.all.first { it.key == DefaultContactTypes.CALL },
-    val effectiveFrequencyDays: Int = wave?.frequencyDays ?: 0,
-    val lastInteractionDate: Long = person.lastInteractionDate,
-    val isDue: Boolean,
-    val daysSinceLastInteraction: Long = 0,
-    val daysOverdue: Long = 0,
-    val snoozedUntilDate: Long? = null
-)
-
-data class ReminderDashboardUiState(
-    val today: List<PersonWithWave> = emptyList(),
-    val overdue: List<PersonWithWave> = emptyList(),
-    val upcoming: List<PersonWithWave> = emptyList(),
-    val snoozed: List<PersonWithWave> = emptyList()
-)
-
-data class SyncUiState(
-    val isSyncing: Boolean = false,
-    val permissionGranted: Boolean = true,
-    val matchedCalls: Int = 0,
-    val lastSyncedAt: Long? = null,
-    val message: String? = null
-)
-
-data class BackupUiState(
-    val message: String? = null
+private data class CoreDataBundle(
+    val people: List<Person>,
+    val waves: List<Wave>,
+    val rhythms: List<PersonContactRhythm>,
+    val types: List<ContactType>,
+    val interactions: List<InteractionLog>,
 )
 
 class NetworkViewModelFactory(private val repository: NetworkRepository) : ViewModelProvider.Factory {

@@ -1,64 +1,284 @@
 package com.barisdincer.circlekeep.ui.theme
 
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import com.barisdincer.circlekeep.data.ThemePalette
 
-// Warm terracotta / coral identity. Light first, dark below.
-// Roles map onto Material 3 color slots; warm-only extras live in CircleStatusColors.
+/** Metadata for user-facing palette selection in Appearance settings. */
+data class ThemePalettePreview(
+    val palette: ThemePalette,
+    val title: String,
+    val subtitle: String,
+    val lightPrimary: Color,
+    val lightSurface: Color,
+    val darkPrimary: Color,
+    val darkSurface: Color,
+)
 
-val md_theme_light_primary = Color(0xFFD85A30)
-val md_theme_light_onPrimary = Color(0xFFFFFFFF)
-val md_theme_light_primaryContainer = Color(0xFFFBE3D2)
-val md_theme_light_onPrimaryContainer = Color(0xFF5A2412)
+val CircleThemePreviews: List<ThemePalettePreview> = listOf(
+    ThemePalettePreview(
+        palette = ThemePalette.SAGE,
+        title = "Adaçayı & Kâğıt",
+        subtitle = "Sakin orman yeşili",
+        lightPrimary = Color(0xFF2D6A4F),
+        lightSurface = Color(0xFFF5F7F3),
+        darkPrimary = Color(0xFF7EC4A0),
+        darkSurface = Color(0xFF101613),
+    ),
+    ThemePalettePreview(
+        palette = ThemePalette.INK,
+        title = "Mürekkep & Keten",
+        subtitle = "Editoryal lacivert",
+        lightPrimary = Color(0xFF234B7A),
+        lightSurface = Color(0xFFF5F7FA),
+        darkPrimary = Color(0xFF8AB4E8),
+        darkSurface = Color(0xFF0F1318),
+    ),
+    ThemePalettePreview(
+        palette = ThemePalette.OLIVE,
+        title = "Zeytin & Taş",
+        subtitle = "Doğal Akdeniz tonu",
+        lightPrimary = Color(0xFF4F642B),
+        lightSurface = Color(0xFFF7F6F0),
+        darkPrimary = Color(0xFFA7BE78),
+        darkSurface = Color(0xFF141510),
+    ),
+    ThemePalettePreview(
+        palette = ThemePalette.PLUM,
+        title = "Bordo & Fildişi",
+        subtitle = "Sıcak mürdüm",
+        lightPrimary = Color(0xFF7A2E4B),
+        lightSurface = Color(0xFFF8F6F7),
+        darkPrimary = Color(0xFFDF94B0),
+        darkSurface = Color(0xFF151114),
+    ),
+)
 
-val md_theme_light_secondary = Color(0xFF6B5249)
-val md_theme_light_onSecondary = Color(0xFFFFFFFF)
-val md_theme_light_secondaryContainer = Color(0xFFF0E4DC)
-val md_theme_light_onSecondaryContainer = Color(0xFF3A2A22)
+internal fun colorSchemeFor(palette: ThemePalette, darkTheme: Boolean): ColorScheme = when (palette) {
+    ThemePalette.SAGE -> if (darkTheme) SageDarkScheme else SageLightScheme
+    ThemePalette.INK -> if (darkTheme) InkDarkScheme else InkLightScheme
+    ThemePalette.OLIVE -> if (darkTheme) OliveDarkScheme else OliveLightScheme
+    ThemePalette.PLUM -> if (darkTheme) PlumDarkScheme else PlumLightScheme
+}
 
-val md_theme_light_tertiary = Color(0xFFBA7517)
-val md_theme_light_onTertiary = Color(0xFFFFFFFF)
-val md_theme_light_tertiaryContainer = Color(0xFFFCEFD7)
-val md_theme_light_onTertiaryContainer = Color(0xFF4A2E06)
+// 1. Adaçayı & Kâğıt (Default)
+private val SageLightScheme = lightColorScheme(
+    primary = Color(0xFF2D6A4F),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFD8EBDF),
+    onPrimaryContainer = Color(0xFF113826),
+    secondary = Color(0xFF52635A),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFE5ECE7),
+    onSecondaryContainer = Color(0xFF23302A),
+    tertiary = Color(0xFFA66E1E),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFF8ECD6),
+    onTertiaryContainer = Color(0xFF4A3006),
+    background = Color(0xFFF5F7F3),
+    onBackground = Color(0xFF1A221E),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF1A221E),
+    surfaceVariant = Color(0xFFEAEFE8),
+    onSurfaceVariant = Color(0xFF55635B),
+    outline = Color(0xFFB5C1B8),
+    outlineVariant = Color(0xFFDCE3DA),
+    error = Color(0xFFBE3D31),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFBE6E4),
+    onErrorContainer = Color(0xFF5B140E),
+)
 
-val md_theme_light_background = Color(0xFFFBF7F4)
-val md_theme_light_onBackground = Color(0xFF2A211D)
+private val SageDarkScheme = darkColorScheme(
+    primary = Color(0xFF7EC4A0),
+    onPrimary = Color(0xFF0E3220),
+    primaryContainer = Color(0xFF1E4332),
+    onPrimaryContainer = Color(0xFFCDEBD9),
+    secondary = Color(0xFFA4B5AA),
+    onSecondary = Color(0xFF1F2B24),
+    secondaryContainer = Color(0xFF27322C),
+    onSecondaryContainer = Color(0xFFDAE5DE),
+    tertiary = Color(0xFFDFB267),
+    onTertiary = Color(0xFF3E2906),
+    tertiaryContainer = Color(0xFF4A3815),
+    onTertiaryContainer = Color(0xFFF8ECD6),
+    background = Color(0xFF101613),
+    onBackground = Color(0xFFE4EBE6),
+    surface = Color(0xFF171F1B),
+    onSurface = Color(0xFFE4EBE6),
+    surfaceVariant = Color(0xFF202A24),
+    onSurfaceVariant = Color(0xFFA2B2A8),
+    outline = Color(0xFF5F7066),
+    outlineVariant = Color(0xFF2B3630),
+    error = Color(0xFFEA8D83),
+    onError = Color(0xFF5B140E),
+    errorContainer = Color(0xFF5C211B),
+    onErrorContainer = Color(0xFFFBE6E4),
+)
 
-val md_theme_light_surface = Color(0xFFFFFDFB)
-val md_theme_light_onSurface = Color(0xFF2A211D)
-val md_theme_light_surfaceVariant = Color(0xFFF4ECE6)
-val md_theme_light_onSurfaceVariant = Color(0xFF6E5F58)
-val md_theme_light_outline = Color(0xFFC9B8AD)
-val md_theme_light_outlineVariant = Color(0xFFEADBD2)
-val md_theme_light_error = Color(0xFFC5483B)
-val md_theme_light_onError = Color(0xFFFFFFFF)
-val md_theme_light_errorContainer = Color(0xFFFCEBEB)
-val md_theme_light_onErrorContainer = Color(0xFF5A130C)
+// 2. Mürekkep & Keten
+private val InkLightScheme = lightColorScheme(
+    primary = Color(0xFF234B7A),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFDAE6F5),
+    onPrimaryContainer = Color(0xFF102846),
+    secondary = Color(0xFF515F71),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFE5EAF1),
+    onSecondaryContainer = Color(0xFF222D3B),
+    tertiary = Color(0xFFA86D1E),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFF8ECD6),
+    onTertiaryContainer = Color(0xFF4A3006),
+    background = Color(0xFFF5F7FA),
+    onBackground = Color(0xFF18202B),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF18202B),
+    surfaceVariant = Color(0xFFE9EEF5),
+    onSurfaceVariant = Color(0xFF546273),
+    outline = Color(0xFFB5C0CE),
+    outlineVariant = Color(0xFFD8E0EA),
+    error = Color(0xFFBE3D31),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFBE6E4),
+    onErrorContainer = Color(0xFF5B140E),
+)
 
-val md_theme_dark_primary = Color(0xFFF2A488)
-val md_theme_dark_onPrimary = Color(0xFF4A1B0C)
-val md_theme_dark_primaryContainer = Color(0xFF7A3015)
-val md_theme_dark_onPrimaryContainer = Color(0xFFFAD7C9)
+private val InkDarkScheme = darkColorScheme(
+    primary = Color(0xFF8AB4E8),
+    onPrimary = Color(0xFF0E2744),
+    primaryContainer = Color(0xFF1E3757),
+    onPrimaryContainer = Color(0xFFD3E4F8),
+    secondary = Color(0xFFA4B2C4),
+    onSecondary = Color(0xFF1E2835),
+    secondaryContainer = Color(0xFF262F3C),
+    onSecondaryContainer = Color(0xFFDCE4EF),
+    tertiary = Color(0xFFDFB267),
+    onTertiary = Color(0xFF3E2906),
+    tertiaryContainer = Color(0xFF4A3815),
+    onTertiaryContainer = Color(0xFFF8ECD6),
+    background = Color(0xFF0F1318),
+    onBackground = Color(0xFFE4E9F0),
+    surface = Color(0xFF161C24),
+    onSurface = Color(0xFFE4E9F0),
+    surfaceVariant = Color(0xFF202733),
+    onSurfaceVariant = Color(0xFFA3B0C2),
+    outline = Color(0xFF5D6B7E),
+    outlineVariant = Color(0xFF2A3342),
+    error = Color(0xFFEA8D83),
+    onError = Color(0xFF5B140E),
+    errorContainer = Color(0xFF5C211B),
+    onErrorContainer = Color(0xFFFBE6E4),
+)
 
-val md_theme_dark_secondary = Color(0xFFD8C3B8)
-val md_theme_dark_onSecondary = Color(0xFF382821)
-val md_theme_dark_secondaryContainer = Color(0xFF4A3A32)
-val md_theme_dark_onSecondaryContainer = Color(0xFFF0E4DC)
+// 3. Zeytin & Taş
+private val OliveLightScheme = lightColorScheme(
+    primary = Color(0xFF4F642B),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFE1E9D2),
+    onPrimaryContainer = Color(0xFF24310E),
+    secondary = Color(0xFF646155),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFEAE7DC),
+    onSecondaryContainer = Color(0xFF2F2D25),
+    tertiary = Color(0xFF9E6E1E),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFF7EBD4),
+    onTertiaryContainer = Color(0xFF462E06),
+    background = Color(0xFFF7F6F0),
+    onBackground = Color(0xFF20211B),
+    surface = Color(0xFFFDFCF8),
+    onSurface = Color(0xFF20211B),
+    surfaceVariant = Color(0xFFECEAE0),
+    onSurfaceVariant = Color(0xFF5F5D51),
+    outline = Color(0xFFC2BEB0),
+    outlineVariant = Color(0xFFDDDAD0),
+    error = Color(0xFFBA3F33),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFAE6E3),
+    onErrorContainer = Color(0xFF59150E),
+)
 
-val md_theme_dark_tertiary = Color(0xFFE7B05A)
-val md_theme_dark_onTertiary = Color(0xFF422C06)
-val md_theme_dark_tertiaryContainer = Color(0xFF5E4413)
-val md_theme_dark_onTertiaryContainer = Color(0xFFFCEFD7)
+private val OliveDarkScheme = darkColorScheme(
+    primary = Color(0xFFA7BE78),
+    onPrimary = Color(0xFF212E0B),
+    primaryContainer = Color(0xFF34421B),
+    onPrimaryContainer = Color(0xFFDDE8C6),
+    secondary = Color(0xFFB5B1A3),
+    onSecondary = Color(0xFF282720),
+    secondaryContainer = Color(0xFF2F3027),
+    onSecondaryContainer = Color(0xFFE2DFD4),
+    tertiary = Color(0xFFDDB165),
+    onTertiary = Color(0xFF3E2906),
+    tertiaryContainer = Color(0xFF4A3815),
+    onTertiaryContainer = Color(0xFFF7EBD4),
+    background = Color(0xFF141510),
+    onBackground = Color(0xFFE7E6DD),
+    surface = Color(0xFF1D1E17),
+    onSurface = Color(0xFFE7E6DD),
+    surfaceVariant = Color(0xFF272820),
+    onSurfaceVariant = Color(0xFFAFAC9E),
+    outline = Color(0xFF6E6C5F),
+    outlineVariant = Color(0xFF32342A),
+    error = Color(0xFFEA8D83),
+    onError = Color(0xFF59150E),
+    errorContainer = Color(0xFF5C211B),
+    onErrorContainer = Color(0xFFFAE6E3),
+)
 
-val md_theme_dark_background = Color(0xFF1A1512)
-val md_theme_dark_onBackground = Color(0xFFECE2DB)
+// 4. Bordo & Fildişi
+private val PlumLightScheme = lightColorScheme(
+    primary = Color(0xFF7A2E4B),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFF2DCE4),
+    onPrimaryContainer = Color(0xFF411124),
+    secondary = Color(0xFF66585E),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFECE5E8),
+    onSecondaryContainer = Color(0xFF30262A),
+    tertiary = Color(0xFFA36D1E),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFF8ECD6),
+    onTertiaryContainer = Color(0xFF4A3006),
+    background = Color(0xFFF8F6F7),
+    onBackground = Color(0xFF231B1E),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF231B1E),
+    surfaceVariant = Color(0xFFEFEAEC),
+    onSurfaceVariant = Color(0xFF64565C),
+    outline = Color(0xFFC5B9BE),
+    outlineVariant = Color(0xFFE2D9DD),
+    error = Color(0xFFBE3A32),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFBE6E4),
+    onErrorContainer = Color(0xFF5B140E),
+)
 
-val md_theme_dark_surface = Color(0xFF221C18)
-val md_theme_dark_onSurface = Color(0xFFECE2DB)
-val md_theme_dark_surfaceVariant = Color(0xFF2D2520)
-val md_theme_dark_onSurfaceVariant = Color(0xFFC2B0A6)
-val md_theme_dark_outline = Color(0xFF8D7B70)
-val md_theme_dark_outlineVariant = Color(0xFF3A2F29)
-val md_theme_dark_error = Color(0xFFF2A29A)
-val md_theme_dark_onError = Color(0xFF5A130C)
-val md_theme_dark_errorContainer = Color(0xFF8A2A20)
-val md_theme_dark_onErrorContainer = Color(0xFFFCEBEB)
+private val PlumDarkScheme = darkColorScheme(
+    primary = Color(0xFFDF94B0),
+    onPrimary = Color(0xFF431226),
+    primaryContainer = Color(0xFF521E33),
+    onPrimaryContainer = Color(0xFFF7DCE6),
+    secondary = Color(0xFFBCAEB4),
+    onSecondary = Color(0xFF2B2125),
+    secondaryContainer = Color(0xFF32292E),
+    onSecondaryContainer = Color(0xFFE6DCE0),
+    tertiary = Color(0xFFDFB267),
+    onTertiary = Color(0xFF3E2906),
+    tertiaryContainer = Color(0xFF4A3815),
+    onTertiaryContainer = Color(0xFFF8ECD6),
+    background = Color(0xFF151114),
+    onBackground = Color(0xFFECE4E7),
+    surface = Color(0xFF1F191D),
+    onSurface = Color(0xFFECE4E7),
+    surfaceVariant = Color(0xFF292227),
+    onSurfaceVariant = Color(0xFFB5A6AC),
+    outline = Color(0xFF73646B),
+    outlineVariant = Color(0xFF372D33),
+    error = Color(0xFFEA8D83),
+    onError = Color(0xFF5B140E),
+    errorContainer = Color(0xFF5C211B),
+    onErrorContainer = Color(0xFFFBE6E4),
+)

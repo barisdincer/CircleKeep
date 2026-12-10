@@ -5,11 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -28,10 +27,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import java.text.SimpleDateFormat
+import com.barisdincer.circlekeep.ui.design.CircleRadius
+import com.barisdincer.circlekeep.ui.design.formatShortDate
 import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 import java.util.TimeZone
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -44,43 +42,55 @@ fun DatePickerField(
     placeholder: String = "Tarih seç",
     enabled: Boolean = true,
     clearLabel: String? = null,
-    onClear: (() -> Unit)? = null
+    onClear: (() -> Unit)? = null,
 ) {
     var showPicker by remember { mutableStateOf(false) }
 
-    OutlinedButton(
-        onClick = { showPicker = true },
-        enabled = enabled,
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(com.barisdincer.circlekeep.ui.design.CircleRadius.control),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
-    ) {
-        Row(
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        OutlinedButton(
+            onClick = { showPicker = true },
+            enabled = enabled,
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            shape = RoundedCornerShape(CircleRadius.control),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         ) {
-            Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(20.dp))
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(
-                    selectedMillis?.let { formatDate(it) } ?: placeholder,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.CalendarToday,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
                 )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = selectedMillis?.let { formatShortDate(it) } ?: placeholder,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
             }
         }
-    }
 
-    if (clearLabel != null && onClear != null && selectedMillis != null) {
-        TextButton(onClick = onClear, modifier = Modifier.padding(top = 2.dp)) {
-            Text(clearLabel)
+        if (clearLabel != null && onClear != null && selectedMillis != null) {
+            TextButton(onClick = onClear) {
+                Text(clearLabel)
+            }
         }
     }
 
     if (showPicker) {
         val pickerState = rememberDatePickerState(
-            initialSelectedDateMillis = selectedMillis?.toDatePickerUtcMillis() ?: System.currentTimeMillis().toDatePickerUtcMillis()
+            initialSelectedDateMillis = selectedMillis?.toDatePickerUtcMillis()
+                ?: System.currentTimeMillis().toDatePickerUtcMillis()
         )
         DatePickerDialog(
             onDismissRequest = { showPicker = false },
@@ -98,15 +108,11 @@ fun DatePickerField(
                 TextButton(onClick = { showPicker = false }) {
                     Text("Vazgeç")
                 }
-            }
+            },
         ) {
             DatePicker(state = pickerState)
         }
     }
-}
-
-fun formatDate(timestamp: Long): String {
-    return SimpleDateFormat("d MMM yyyy", Locale("tr", "TR")).format(Date(timestamp))
 }
 
 private fun Long.toDatePickerUtcMillis(): Long {
